@@ -100,7 +100,7 @@ const Scene = (() => {
 let game = null, lines = [], error = "", busy = false;
 const shown = { food: 0, energy: 0, ore: 0, pop: 0 };
 const takeSeed = () => { const s = window.__seed; window.__seed = undefined; return s; };
-async function start() { game = await post("/strategy/games", { scenario_id: "ice-outpost", seed: takeSeed() }); shown.food = game.state.res.food; shown.energy = game.state.res.energy; shown.ore = game.state.res.ore; shown.pop = game.state.pop; lines = [game.scenario.premise]; history.replaceState(null, "", "#" + game.id); enter(); }
+async function start() { game = await post("/strategy/games", { scenario_id: new URLSearchParams(location.search).get("scenario") || "ice-outpost", seed: takeSeed() }); shown.food = game.state.res.food; shown.energy = game.state.res.energy; shown.ore = game.state.res.ore; shown.pop = game.state.pop; lines = [game.scenario.premise]; history.replaceState(null, "", "#" + game.id); enter(); }
 function enter() { Snd.music("ice"); Scene.sync(game.state, game.scenario); Scene.setProgress((game.state.turn - 1) / game.scenario.turns); render(); }
 
 async function act(body) {
@@ -166,7 +166,7 @@ function render() {
 
 (async function init() {
   const id = location.hash.slice(1);
-  if (id) { try { game = await api(`/strategy/games/${id}`); if (game.scenario.scenario_id === "ice-outpost") { Object.assign(shown, game.state.res, { pop: game.state.pop }); lines = ["이어서 진행한다."].concat(game.state.report || []); return enter(); } } catch {} }
+  if (id) { try { game = await api(`/strategy/games/${id}`); if (!game.scenario.mode || game.scenario.mode === "colony") { Object.assign(shown, game.state.res, { pop: game.state.pop }); lines = ["이어서 진행한다."].concat(game.state.report || []); return enter(); } } catch {} }
   start();
 })();
 </script></body></html>

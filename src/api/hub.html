@@ -41,6 +41,7 @@
 <body>
 <div id="sky">
   <header><h1>✦ 우주 직조 ✦</h1><p>행성을 고르세요. 행성마다 게임 방식이 다릅니다.</p></header>
+  <p style="text-align:center;margin:10px 0 0"><button id="explore" class="go">🔭 새 행성 탐사</button> <span class="muted" id="exmsg"></span></p>
   <svg id="map" viewBox="-560 -340 1120 680" role="img" aria-label="은하 지도"></svg>
   <div id="cards"></div>
   <section id="panel" hidden></section>
@@ -63,6 +64,8 @@ FX.stars($("#sky"), 90);
 
 function draw() {
   const svg = $("#map");
+  const R = Math.max(560, ...planets.map((p) => p.orbit + 70));
+  svg.setAttribute("viewBox", `${-R} ${-R * .6} ${2 * R} ${R * 1.2}`);
   const rings = planets.map((p) => `<ellipse rx="${p.orbit}" ry="${p.orbit * .52}" fill="none" stroke="#243055" stroke-dasharray="3 7" opacity=".7"/>`).join("");
   const sun = `<g class="sun"><circle r="46" fill="#ffd36b" opacity=".16"/><circle r="30" fill="#ffd36b" opacity=".3"/><circle r="18" fill="#fff0b0"/></g>`;
   // 타원 궤도: 바깥 그룹을 돌리지 않고 x,y를 직접 계산하면 라벨이 안 돌아서 좋지만, CSS 회전보다 코드가 길어진다.
@@ -70,12 +73,12 @@ function draw() {
   const body = planets.map((p, i) => {
     const r = p.size / 2;
     const ring = p.id === "market" || p.id === "tide" || p.id === "rael" ? `<ellipse rx="${r * 1.7}" ry="${r * .5}" fill="none" stroke="${p.ring}" stroke-width="3" opacity=".7" transform="rotate(-20)"/>` : "";
-    const delay = -((i * 37) % p.speed);
+    const delay = -(((i * 0.618034) % 1) * p.speed);
     return `<g transform="scale(1,.52)"><g class="orb" style="animation-duration:${p.speed}s;animation-delay:${delay}s"><g transform="translate(${p.orbit},0) scale(1,${1 / .52})"><g class="cnt" style="animation-duration:${p.speed}s;animation-delay:${delay}s">
       <g class="planet" data-id="${p.id}" style="--glow:${p.color}"><g class="body">
         <defs><radialGradient id="pg-${p.id}" cx=".35" cy=".3"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset=".35" stop-color="${p.color}"/><stop offset="1" stop-color="#0a0e1c"/></radialGradient></defs>
         <circle r="${r}" fill="url(#pg-${p.id})"/>${ring}</g>
-        <text y="${r + 18}">${esc(p.name)}</text><text class="sub" y="${r + 32}">${MODE[p.mode][2]}</text>
+        <text y="${r + 18}">${esc(p.name)}</text><text class="sub" y="${r + 32}">${MODE[p.mode][2]}${p.generated ? " · 새 행성" : ""}</text>
       </g></g></g></g></g>`;
   }).join("");
   svg.innerHTML = rings + sun + body;
@@ -83,6 +86,25 @@ function draw() {
   $("#cards").innerHTML = planets.map((p) => `<button class="card" data-id="${p.id}" ${p.available ? "" : "disabled"}><b><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</b><span class="muted">${MODE[p.mode][2]} · ${esc(p.tagline)}</span></button>`).join("");
   document.querySelectorAll("#cards .card").forEach((b) => (b.onclick = () => select(b.dataset.id)));
 }
+
+async function explore() {
+  const b = $("#explore"), msg = $("#exmsg"); if (b.disabled) return;
+  b.disabled = true; msg.textContent = "탐사선이 출발했다…"; FX.sfx("whoosh");
+  try {
+    const r = await fetch("/planets/generate", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    const j = await r.json();
+    if (r.status === 401) { msg.textContent = "새 행성 탐사는 관리자만 할 수 있습니다."; return; }
+    if (!r.ok) { msg.textContent = j.error || "탐사에 실패했다"; FX.sfx("bad"); return; }
+    for (let i = 0; i < 60; i++) {
+      planets = await (await fetch("/planets")).json();
+      const p = planets.find((x) => x.id === j.planet_id);
+      if (p && p.available) { draw(); FX.sfx("fanfare"); FX.flash("#bcd3ff"); msg.textContent = `새 행성을 발견했다: ${p.name}`; select(p.id); return; }
+      msg.textContent = `탐사 중: ${j.name} (${MODE[j.mode][2]}, 내용을 만드는 중)`; await FX.wait(2500);
+    }
+    msg.textContent = `${j.name} 행성은 아직 만드는 중입니다. 잠시 뒤 새로고침하세요.`;
+  } catch (e) { msg.textContent = "탐사에 실패했다"; FX.sfx("bad"); } finally { b.disabled = false; }
+}
+$("#explore").onclick = explore;
 
 function select(id) {
   const p = planets.find((x) => x.id === id); if (!p) return;
@@ -101,7 +123,7 @@ function select(id) {
 }
 
 function land(p) {
-  const url = p.mode === "rpg" ? `/play?planet=${p.id}&seed=${seed}` : `/strategy/${PATH[p.mode]}?seed=${seed}`;
+  const url = p.mode === "rpg" ? `/play?planet=${p.id}&seed=${seed}` : `/strategy/${PATH[p.mode]}?seed=${seed}&scenario=${encodeURIComponent(p.scenario_id)}`;
   const w = $("#warp"), c = w.querySelector("canvas"), g = c.getContext("2d");
   c.width = innerWidth; c.height = innerHeight; w.classList.add("on"); FX.sfx("whoosh"); FX.tone(180, 1.1, { type: "sawtooth", vol: .05, slide: 900 });
   const n = 140, st = Array.from({ length: n }, () => ({ a: Math.random() * Math.PI * 2, d: Math.random() * 40, v: 2 + Math.random() * 6 }));

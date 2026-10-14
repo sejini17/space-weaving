@@ -392,3 +392,55 @@ test("은하 지도: 행성마다 방식이 정해지고 시드로 같은 행성
     server.close();
   }
 });
+
+test("행성 생성기: 시드로 경영·RPG 행성을 만들어 은하 지도에 올린다", { skip }, async () => {
+  await pool.query("truncate scenario_instance, scenario_version, generation_job, scenario_seed, generated_planet restart identity cascade");
+  await importBundled(pool);
+  const server = createApi(pool, grammar).listen(0);
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const post = async (path: string, body: unknown) => { const r = await fetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }); return { status: r.status, body: (await r.json()) as any }; };
+  try {
+    const before = ((await (await fetch(`${base}/planets`)).json()) as any[]).length;
+    // 같은 시드는 같은 행성이다(기존 목록이 같으면)
+    const c = await post("/planets/generate", { seed: 11, mode: "colony" });
+    assert.equal(c.status, 202);
+    assert.equal(c.body.status, "PUBLISHED");
+    let list = (await (await fetch(`${base}/planets`)).json()) as any[];
+    assert.equal(list.length, before + 1);
+    const gc = list.find((p) => p.id === c.body.planet_id);
+    assert.equal(gc.generated, true);
+    assert.equal(gc.mode, "colony");
+    assert.equal(gc.available, true);
+    // 만들어진 경영 행성은 실제로 플레이할 수 있다
+    const g = await post("/strategy/games", { scenario_id: gc.scenario_id, seed: 5 });
+    assert.equal(g.status, 201);
+    assert.equal(g.body.scenario.title.includes(gc.name), true);
+
+    // RPG 행성은 시나리오 생성 작업이 끝나야 나타난다
+    const r = await post("/planets/generate", { seed: 22, mode: "rpg" });
+    assert.equal(r.status, 202);
+    assert.equal(r.body.status, "PENDING");
+    list = (await (await fetch(`${base}/planets`)).json()) as any[];
+    assert.equal(list.some((p) => p.id === r.body.planet_id), false);
+    await drain(deps());
+    list = (await (await fetch(`${base}/planets`)).json()) as any[];
+    const gr = list.find((p) => p.id === r.body.planet_id);
+    assert.ok(gr, "작업이 끝난 뒤 RPG 행성이 보여야 한다");
+    assert.equal(gr.mode, "rpg");
+    assert.equal(gr.scenario_ids.length >= 1, true);
+    // 만들어진 시나리오로 세션을 열 수 있다
+    assert.equal((await post(`/scenarios/${gr.scenario_ids[0]}/sessions`, { players: ["p1"] })).status, 201);
+
+    // 서버를 다시 띄워도 경영 행성은 남아 있다
+    const server2 = createApi(pool, grammar).listen(0);
+    try {
+      const base2 = `http://127.0.0.1:${(server2.address() as AddressInfo).port}`;
+      const again = (await (await fetch(`${base2}/planets`)).json()) as any[];
+      assert.equal(again.find((p) => p.id === c.body.planet_id)?.available, true);
+    } finally { server2.close(); }
+
+    assert.equal((await post("/planets/generate", { mode: "arena" })).status, 400);
+  } finally {
+    server.close();
+  }
+});
