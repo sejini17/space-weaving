@@ -7,7 +7,7 @@ function mulberry(seed) { let a = seed | 0; return () => { a = (a + 0x6d2b79f5) 
 /** WebAudio 효과음 + 간단한 앰비언트 BGM. 외부 파일 없이 전부 합성. */
 const Snd = (() => {
   let ctx = null, master = null, muted = false, timer = null, step = 0;
-  try { muted = localStorage.getItem("snd-muted") === "1"; } catch {}
+  try { muted = localStorage.getItem("sw.mute") === "1"; } catch {}
   const init = () => { if (ctx) return; ctx = new (window.AudioContext || window.webkitAudioContext)(); master = ctx.createGain(); master.gain.value = muted ? 0 : 0.6; master.connect(ctx.destination); };
   const tone = (f, d = 0.12, type = "square", v = 0.12, slide = 0) => {
     if (!ctx || muted) return; const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
@@ -40,8 +40,9 @@ const Snd = (() => {
       step++;
     }, 60000 / th.bpm / 2);
   };
-  const toggle = () => { init(); muted = !muted; try { localStorage.setItem("snd-muted", muted ? "1" : "0"); } catch {} if (master) master.gain.value = muted ? 0 : 0.6; return muted; };
+  const toggle = () => { init(); muted = !muted; try { localStorage.setItem("sw.mute", muted ? "1" : "0"); } catch {} if (master) master.gain.value = muted ? 0 : 0.6; return muted; };
   const button = () => { const b = el("button", { class: "sndbtn", title: "소리 켜기/끄기" }, muted ? "🔇" : "🔊"); b.onclick = () => { b.textContent = toggle() ? "🔇" : "🔊"; }; return b; };
+  addEventListener("storage", (e) => { if (e.key === "sw.mute") { muted = e.newValue === "1"; if (master) master.gain.value = muted ? 0 : 0.6; } });
   addEventListener("pointerdown", init, { once: true }); addEventListener("keydown", init, { once: true });
   return { sfx: new Proxy(sfx, { get: (t, k) => (...a) => { try { t[k](...a); } catch {} } }), music, button, tone, noise };
 })();

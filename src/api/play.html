@@ -109,6 +109,7 @@ const Bgm = {
   SCALES: { village: [0, 2, 4, 7, 9], reactor: [0, 3, 5, 7, 10], forest: [0, 2, 3, 7, 8] },
   kind(tag) { return tag.includes("village") ? "village" : tag.includes("reactor") || tag.includes("room") ? "reactor" : "forest"; },
   start() {
+    if (window.FX && FX.muted) return false;
     try { this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)(); this.ctx.resume(); } catch { return false; }
     this.on = true; this.loop(); return true;
   },
@@ -119,7 +120,7 @@ const Bgm = {
     o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur + 0.05);
   },
   loop() {
-    if (!this.on) return;
+    if (!this.on || (window.FX && FX.muted)) return;
     const c = this.ctx, k = this.kind(this.tag), sc = this.SCALES[k], root = k === "reactor" ? 55 : k === "forest" ? 65.4 : 73.4;
     const t = c.currentTime + 0.05;
     this.note(root, t, 5, 0.05, "triangle"); this.note(root * 1.5, t, 5, 0.025, "sine");
@@ -239,6 +240,8 @@ async function endDay() {
 }
 
 let planetInfo = null;
+// 소리 끄기 버튼(FX)이 BGM도 함께 제어한다.
+window.addEventListener("fx-mute", (e) => { if (e.detail) Bgm.stop(); else if (sc && sid && !state?.route) Bgm.start(); });
 const goHub = () => { location.href = "/"; };
 async function lookupPlanet(id, seed, scenarioId) {
   if (!id) return null;
@@ -295,7 +298,7 @@ function render() {
   const invite = `${location.origin}/play?session=${sid}&p=${me === "p1" ? "p2" : "p1"}&scenario=${encodeURIComponent(sc.scenario_id)}`;
   $app.innerHTML = `
     <h1>${esc(sc.premise)}</h1>
-    <div class="muted">${planetInfo ? `🪐 ${esc(planetInfo.name)} · 시드 ${planetInfo.seed} · 이야기 ${planetInfo.variant}/${planetInfo.of} · ` : ""}플레이어 ${esc(me)} · <span class="days ${days <= 5 ? "low" : ""}">남은 날 ${days}</span> · <a href="${esc(invite)}" target="_blank">상대 초대 링크</a> · <a href="#" id="bgm">${Bgm.on ? "🔊 BGM 끄기" : "🔈 BGM 켜기"}</a> · <a href="/">은하 지도</a></div>
+    <div class="muted">${planetInfo ? `🪐 ${esc(planetInfo.name)} · 시드 ${planetInfo.seed} · 이야기 ${planetInfo.variant}/${planetInfo.of} · ` : ""}플레이어 ${esc(me)} · <span class="days ${days <= 5 ? "low" : ""}">남은 날 ${days}</span> · <a href="${esc(invite)}" target="_blank">상대 초대 링크</a> · <a href="/">은하 지도</a></div>
     <div id="mapslot"></div><div id="near" class="muted"></div>
     <p><b>${esc(sc.conflict.question)}</b></p>
     <div class="row">${sc.locations.map((l) => `<button data-loc="${esc(l.id)}" class="${l.id === loc ? "on" : ""}">${esc(l.name)}${others(l.id)}</button>`).join("")}</div>
@@ -324,7 +327,6 @@ function render() {
   };
   const mb = document.getElementById("meet"); if (mb) mb.onclick = meet;
   const rb = document.getElementById("refresh"); if (rb) rb.onclick = async (e) => { e.preventDefault(); await refresh().catch(() => {}); render(); };
-  document.getElementById("bgm").onclick = (e) => { e.preventDefault(); if (Bgm.on) Bgm.stop(); else Bgm.start(); render(); };
   settleBars();
 }
 
