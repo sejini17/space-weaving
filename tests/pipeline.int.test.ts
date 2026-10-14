@@ -9,6 +9,7 @@ import { loadExample } from "../src/pipeline/example.ts";
 import { mockGenerator } from "../src/pipeline/generators/mock.ts";
 import { claimJob, enqueueSeed } from "../src/pipeline/jobs.ts";
 import { runOnce, type Deps } from "../src/pipeline/run.ts";
+import { importBundled } from "../src/pipeline/bundled.ts";
 
 const url = process.env.DATABASE_URL;
 const skip = url ? false : "DATABASE_URL 이 없어 건너뜀";
@@ -360,4 +361,34 @@ test("검토 API: 목록 → 상세 → 게시/반려 → 일치율, 토큰 없�
   await withApi(undefined, async (call) => {
     assert.equal((await call("GET", "/reviews")).status, 200); // 토큰을 설정하지 않으면 열려 있다(개발용)
   });
+});
+
+test("은하 지도: 행성마다 방식이 정해지고 시드로 같은 행성의 다른 이야기를 고른다", { skip }, async () => {
+  await pool.query("truncate scenario_instance, scenario_version, generation_job, scenario_seed restart identity cascade");
+  await importBundled(pool);
+  const server = createApi(pool, grammar).listen(0);
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    const planets = (await (await fetch(`${base}/planets`)).json()) as any[];
+    assert.ok(planets.length >= 6);
+    assert.ok(planets.some((p) => p.mode === "rpg") && planets.some((p) => p.mode === "arena") && planets.some((p) => p.mode === "expedition") && planets.some((p) => p.mode === "colony"));
+    for (const p of planets) {
+      assert.equal(p.available, true, `${p.id} 사용 불가`);
+      assert.ok(p.variants >= 3, `${p.id} 변형이 3개 미만`);
+      assert.equal(new Set(p.scenario_ids).size, p.scenario_ids.length);
+    }
+    // 변형들은 실제로 다른 이야기다
+    const rpg = planets.find((p) => p.mode === "rpg");
+    const premises = new Set<string>();
+    for (const id of rpg.scenario_ids) premises.add(((await (await fetch(`${base}/scenarios/${id}`)).json()) as any).scenario.premise);
+    assert.equal(premises.size, rpg.scenario_ids.length);
+    for (const path of ["/", "/play", "/strategy"]) assert.equal((await fetch(base + path)).status, 200);
+    const fx = await fetch(`${base}/fx.js`);
+    assert.equal(fx.status, 200);
+    assert.match(await fx.text(), /window\.FX/);
+    const moved = await fetch(`${base}/?session=abc&p=p1`, { redirect: "manual" });
+    assert.equal(moved.status, 302);
+  } finally {
+    server.close();
+  }
 });

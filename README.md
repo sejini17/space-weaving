@@ -37,9 +37,15 @@ GENERATOR=openai WEAVING_MODEL=<모델> OPENAI_BASE_URL=https://generativelangua
 
 `response_format`을 지원하지 않는 서버는 `WEAVING_JSON_MODE=off`로 끈다. 프롬프트에 스키마와 골든 샘플이 들어가 입력이 1만 토큰 안팎이므로, 로컬 모델은 컨텍스트 길이를 충분히 늘려서 쓴다(Ollama는 기본값이 작다). 작은 모델은 구조가 틀리는 일이 많지만, 검증이 오류 목록과 함께 3번까지 다시 만들게 하므로 통과율과 재시도 횟수로 모델을 비교할 수 있다.
 
+## 은하 지도와 행성
+
+`/`는 은하 지도다. 행성마다 게임 방식이 정해져 있다(`planets/planets.json`): RPG(라엘, 서리숨, 마른 우물, 떠도는 시장), 경영·방어(하임 전초), 실시간 슈팅(엠버 분화구), 잠수 모험(타이드 해구). 착륙할 때 시드 번호를 고르며, 시드가 같은 행성의 어떤 이야기(변형)를 펼칠지 정한다. 같은 시드는 같은 이야기다. `GET /planets`가 행성별 방식과 변형 목록을 돌려준다. 화면 연출과 효과음은 공용 `src/api/fx.js`(브라우저에서 합성, 외부 에셋 없음)를 쓴다.
+
 ## 내장 시나리오
 
-`scenarios/*.json`(`{scenario, texts}`)은 사람이 직접 쓴 시나리오다. API가 시작될 때 검증을 통과하고 DB에 없는 것만 PUBLISHED로 자동 등록한다(LLM 호출 없음). 새 시나리오는 파일만 추가하면 된다. 현재: `frost-breath-01`(얼음 위성), `dry-well-01`(사막 정거장), `drifting-market-01`(떠도는 상선 도시). 파이프라인 자동 생성은 이후에 이 형식을 그대로 만들어 내게 연결한다.
+`scenarios/*.json`(`{scenario, texts, variants?}`)은 사람이 직접 쓴 시나리오다. API가 시작될 때 검증을 통과하고 DB에 없는 것만 PUBLISHED로 자동 등록한다(LLM 호출 없음). 새 시나리오는 파일만 추가하면 된다. 현재: `rael-heart-01`(개척 마을), `frost-breath-01`(얼음 위성), `dry-well-01`(사막 정거장), `drifting-market-01`(떠도는 상선 도시)와 각각의 변형. 파이프라인 자동 생성은 이후에 이 형식을 그대로 만들어 내게 연결한다.
+
+같은 번들에 `variants: [overlay, ...]`를 두면 시드마다 내용이 다른 변형을 만든다. overlay는 `{ premise?, conflict?, npcs?, clues?, routes?, texts }`이고, `conflict`는 부분 병합, `npcs`/`clues`/`routes`는 `{<id>: 부분 객체}`로 깊게 병합한다(배열은 통째로 교체, `revealed_by`도 통째로 교체). `texts`는 기본 texts 위에 덮어쓰며 새 키를 추가해도 된다. `expandBundle(raw)`가 기본(`scenario_id` 그대로)과 변형 k(2부터, `<base>-s<k>`)를 펼치고, 전개된 시나리오마다 따로 검증·시뮬레이션해서 DB에 없는 id만 등록한다. 한 변형이 실패해도 나머지는 등록되고 로그만 남는다. 변형은 이름과 장소는 유지한 채 반전(누가 거짓말을 하는가), 비밀·소원·두려움, 단서 위치와 해금 조건, 시계와 회의 날짜, 루트 요구 조건, 인트로·후일담을 새로 쓴다.
 
 ## 품질 심사와 사람 검토
 
