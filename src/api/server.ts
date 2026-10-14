@@ -35,6 +35,7 @@ async function readBody(req: IncomingMessage): Promise<any> {
 }
 
 const reviewPage = readFileSync(new URL("./review.html", import.meta.url), "utf8");
+const playPage = readFileSync(new URL("./play.html", import.meta.url), "utf8");
 
 const send = (res: ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
@@ -81,6 +82,11 @@ export function createApi(pool: Pool, grammar: Grammar = loadGrammar(), opts: { 
       );
       if (!r.rows[0]) throw new HttpError(404, "없는 작업");
       return send(res, 200, { ...r.rows[0], id: Number(r.rows[0].id) });
+    }
+
+    if (m === "GET" && (url.pathname === "/" || url.pathname === "/play")) {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      return void res.end(playPage);
     }
 
     if (m === "GET" && url.pathname === "/review") {
@@ -215,9 +221,9 @@ async function applyEvent(pool: Pool, g: Grammar, sessionId: string, ev: any) {
           result = { granted: collectClue(s, st, String(ev.player), String(ev.clue)) };
           break;
         case "talk": {
-          const r = startTalk(s, st, String(ev.player), String(ev.npc), Date.now());
+          const r = startTalk(s, g, st, String(ev.player), String(ev.npc), Date.now());
           const npc = s.npcs.find((n) => n.id === r.npc)!;
-          result = { npc: r.npc, name: npc.name, intro: row.texts[npc.intro_text] ?? null, secret: r.secret };
+          result = { npc: r.npc, name: npc.name, intro: row.texts[npc.intro_text] ?? null, secret: r.secret, gained: r.gained, trust: r.trust };
           break;
         }
         case "talk_end":

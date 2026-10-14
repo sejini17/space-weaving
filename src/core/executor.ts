@@ -129,6 +129,9 @@ export function resolveMeeting(
 }
 
 export const TALK_LOCK_MS = 60_000;
+/** 대화 한 번에 오르는 신뢰도와, 신뢰도가 오르는 대화의 플레이어·NPC별 상한(최대 +30). */
+export const TALK_TRUST_GAIN = 5;
+export const TALK_TRUST_MAX_TALKS = 6;
 
 export class TalkLockedError extends Error {
   npc: string;
@@ -144,13 +147,16 @@ export interface TalkResult {
   npc: string;
   /** 비밀이 드러나는 조건(신뢰도 또는 단서)을 만족했을 때만 채워진다. */
   secret: string | null;
+  /** 이번 대화로 오른 신뢰도(상한을 넘겼으면 0)와 현재 신뢰도. */
+  gained: number;
+  trust: number;
 }
 
 /**
  * NPC와 대화를 시작한다. 같은 NPC를 다른 플레이어가 잡고 있으면(만료 전) TalkLockedError.
- * 같은 플레이어가 다시 시작하면 잠금 시간만 갱신된다. 죽거나 떠난 NPC와는 대화할 수 없다.
+ * 같은 플레이어가 다시 시작하면 잠금 시간이 갱신된다. 대화할 때마다 신뢰도가 오른다(상한 있음). 죽거나 떠난 NPC와는 대화할 수 없다.
  */
-export function startTalk(s: Scenario, st: GameState, pid: string, npcId: string, now: number): TalkResult {
+export function startTalk(s: Scenario, g: Grammar, st: GameState, pid: string, npcId: string, now: number): TalkResult {
   const npc = s.npcs.find((n) => n.id === npcId);
   if (!npc) throw new Error(`unknown npc: ${npcId}`);
   const p = player(st, pid);
@@ -158,9 +164,17 @@ export function startTalk(s: Scenario, st: GameState, pid: string, npcId: string
   const lock = st.locks?.[npcId];
   if (lock && lock.player !== pid && lock.until > now) throw new TalkLockedError(npcId, lock.player);
   (st.locks ??= {})[npcId] = { player: pid, until: now + TALK_LOCK_MS };
+  const talks = (p.talks ??= {});
+  let gained = 0;
+  if ((talks[npcId] ?? 0) < TALK_TRUST_MAX_TALKS) {
+    const before = p.trust[npcId] ?? 0;
+    addTrust(g, st, pid, npcId, TALK_TRUST_GAIN);
+    gained = p.trust[npcId] - before;
+    talks[npcId] = (talks[npcId] ?? 0) + 1;
+  }
   const by = npc.secret.revealed_by;
   const open = "clue" in by ? p.clues.includes(by.clue) : (p.trust[npcId] ?? 0) >= by.trust_gte;
-  return { npc: npcId, secret: open ? npc.secret.text : null };
+  return { npc: npcId, secret: open ? npc.secret.text : null, gained, trust: p.trust[npcId] ?? 0 };
 }
 
 /** 대화를 끝내고 잠금을 푼다. 잠금을 쥔 플레이어만 풀 수 있고, 잠금이 없으면 false. */

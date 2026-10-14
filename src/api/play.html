@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우주 시나리오 플레이</title>
+<style>
+  :root { --bg: #fff; --fg: #1a1a1a; --muted: #666; --line: #ccc; --accent: #2f5fd0; --soft: #eef3ff; --bad: #b91c1c; --ok: #166534; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #111; --fg: #eee; --muted: #999; --line: #444; --accent: #7aa2ff; --soft: #1c2740; --bad: #f87171; --ok: #4ade80; } }
+  body { font: 15px/1.55 system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--fg); }
+  main { max-width: 760px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 20px 0 8px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { padding: 7px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); cursor: pointer; font: inherit; }
+  button:hover:not(:disabled) { border-color: var(--accent); } button:disabled { opacity: .5; cursor: default; }
+  button.on { background: var(--soft); border-color: var(--accent); }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 4px 0; } .bar > i { display: block; height: 100%; background: var(--accent); }
+  #log { border-left: 3px solid var(--accent); padding-left: 10px; margin: 12px 0; min-height: 24px; }
+  #log p { margin: 6px 0; } .err { color: var(--bad); } .secret { color: var(--ok); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main id="app"><p class="muted">불러오는 중…</p></main>
+<script>
+const $app = document.getElementById("app");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const api = async (path, opts = {}) => {
+  const r = await fetch(path, { ...opts, headers: { "content-type": "application/json" }, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const body = await r.json();
+  if (!r.ok) throw Object.assign(new Error(body.error || r.status), { status: r.status });
+  return body;
+};
+const q = new URLSearchParams(location.search);
+const save = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const load = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+
+let sc, sid, me, state, texts, loc, logLines = [];
+
+async function boot() {
+  sid = q.get("session") || load("sw.session");
+  me = q.get("p") || load("sw.player") || "p1";
+  if (sid) {
+    try { return await enter(sid, q.get("scenario") || load("sw.scenario")); } catch { /* 세션이 없으면 새로 시작 */ }
+  }
+  lobby();
+}
+
+async function lobby() {
+  const list = await api("/scenarios");
+  $app.innerHTML = `<h1>우주 시나리오 플레이</h1><p class="muted">게시된 시나리오를 골라 시작합니다. 둘이 하려면 시작한 뒤 나오는 초대 링크를 상대에게 보내세요.</p>` +
+    (list.length ? list.map((s) => `<div class="card"><b>${esc(s.scenario_id)}</b><div class="muted">${esc(s.premise)}</div><button data-id="${esc(s.scenario_id)}">시작</button></div>`).join("") : `<p>게시된 시나리오가 없습니다. <code>POST /seeds</code>로 생성하세요.</p>`);
+  $app.querySelectorAll("button[data-id]").forEach((b) => (b.onclick = async () => {
+    const r = await api(`/scenarios/${b.dataset.id}/sessions`, { method: "POST", body: { players: ["p1", "p2"] } });
+    me = "p1";
+    save("sw.session", r.session_id); save("sw.player", me); save("sw.scenario", b.dataset.id);
+    await enter(r.session_id, b.dataset.id);
+  }));
+}
+
+async function enter(session, scenarioId) {
+  const s = await api(`/scenarios/${scenarioId}`);
+  const st = await api(`/sessions/${session}`);
+  if (!st.state.players[me]) throw new Error("이 세션에 없는 플레이어");
+  sc = s.scenario; texts = s.texts; sid = session; state = st.state;
+  save("sw.session", sid); save("sw.player", me); save("sw.scenario", scenarioId);
+  loc = loc && sc.locations.some((l) => l.id === loc) ? loc : sc.locations[0].id;
+  logLines = [];
+  render();
+}
+
+const ev = (b) => api(`/sessions/${sid}/events`, { method: "POST", body: { player: me, ...b } });
+const say = (html, cls = "") => { logLines.push(`<p class="${cls}">${html}</p>`); };
+const fail = (e) => say(esc(e.message), "err");
+
+function render() {
+  const p = state.players[me];
+  const done = !!state.route;
+  const invite = `${location.origin}/play?session=${sid}&p=${me === "p1" ? "p2" : "p1"}&scenario=${encodeURIComponent(sc.scenario_id)}`;
+  $app.innerHTML = `
+    <h1>${esc(sc.premise)}</h1>
+    <div class="muted">플레이어 ${esc(me)} · 시계 ${esc(sc.conflict.clock.var)}=${esc(state.shared[sc.conflict.clock.var])} · <a href="${esc(invite)}" target="_blank">상대 초대 링크</a> · <a href="#" id="reset">새로 시작</a></div>
+    <p><b>${esc(sc.conflict.question)}</b></p>
+    <div class="row">${sc.locations.map((l) => `<button data-loc="${esc(l.id)}" class="${l.id === loc ? "on" : ""}">${esc(l.name)}</button>`).join("")}</div>
+    <h2>이곳의 사람들</h2>
+    ${sc.npcs.filter((n) => n.location === loc).map((n) => npcCard(n, p, done)).join("") || `<p class="muted">아무도 없다.</p>`}
+    <h2>이곳의 단서</h2>
+    ${sc.clues.filter((c) => c.location === loc).map((c) => clueCard(c, p, done)).join("") || `<p class="muted">단서가 없다.</p>`}
+    <div id="log">${logLines.join("") || `<p class="muted">누군가에게 말을 걸어 보세요.</p>`}</div>
+    <h2>마을 회의</h2>
+    ${done ? meetingResult() : `<p class="muted">선택은 조건(신뢰도·단서)을 채워야 유효하다. 못 채우면 대체 결말로 간다.</p><div class="row">${sc.routes.filter((r) => !r.fallback).map((r) => `<button data-route="${esc(r.id)}">${esc(r.id)}. ${esc(r.name)}</button>`).join("")}</div>`}
+  `;
+  $app.querySelectorAll("[data-loc]").forEach((b) => (b.onclick = () => { loc = b.dataset.loc; render(); }));
+  $app.querySelectorAll("[data-talk]").forEach((b) => (b.onclick = () => talk(b.dataset.talk)));
+  $app.querySelectorAll("[data-clue]").forEach((b) => (b.onclick = () => clue(b.dataset.clue)));
+  $app.querySelectorAll("[data-route]").forEach((b) => (b.onclick = () => meet(b.dataset.route)));
+  document.getElementById("reset").onclick = (e) => { e.preventDefault(); save("sw.session", ""); sid = null; lobby(); };
+}
+
+const MAX_TRUST = 100;
+function npcCard(n, p, done) {
+  const t = p.trust[n.id] ?? 0, status = state.npcStatus[n.id];
+  return `<div class="card"><b>${esc(n.name)}</b> <span class="muted">${esc(n.role)}${status !== "alive" ? ` · ${esc(status)}` : ""}</span>
+    <div class="bar" title="신뢰도 ${t}"><i style="width:${Math.max(0, Math.min(100, (t / MAX_TRUST) * 100))}%"></i></div>
+    <div class="muted">신뢰도 ${t}</div>
+    <button data-talk="${esc(n.id)}" ${done || status !== "alive" ? "disabled" : ""}>대화</button></div>`;
+}
+function clueCard(c, p, done) {
+  const have = p.clues.includes(c.id);
+  return `<div class="card">${have ? `<span class="secret">획득</span> ${esc(texts[c.text_id] ?? c.id)}` : `<span class="muted">아직 얻지 못한 단서</span> <button data-clue="${esc(c.id)}" ${done ? "disabled" : ""}>조사</button>`}</div>`;
+}
+function meetingResult() {
+  const r = sc.routes.find((x) => x.id === state.route);
+  return `<div class="card"><b>${esc(r?.name ?? state.route)}</b><p>${esc(texts[r?.epilogue_text_id] ?? "")}</p></div>`;
+}
+
+async function refresh() { state = (await api(`/sessions/${sid}`)).state; }
+
+async function talk(npc) {
+  try {
+    const r = await ev({ type: "talk", npc });
+    say(`<b>${esc(r.name)}</b>: ${esc(r.intro ?? "…")}${r.gained ? ` <span class="muted">(신뢰도 +${r.gained})</span>` : ""}`);
+    if (r.secret) say(`비밀이 드러났다: ${esc(r.secret)}`, "secret");
+    state = r.state;
+  } catch (e) { fail(e); await refresh().catch(() => {}); }
+  render();
+}
+async function clue(id) {
+  try {
+    const r = await ev({ type: "clue", clue: id });
+    if (r.granted) say(`단서를 얻었다: ${esc(texts[sc.clues.find((c) => c.id === id).text_id] ?? id)}`, "secret");
+    else say("아직 이 단서를 얻을 수 없다. 누군가의 신뢰가 더 필요해 보인다.", "err");
+    state = r.state;
+  } catch (e) { fail(e); }
+  render();
+}
+async function meet(route) {
+  if (!confirm("회의를 열면 결말이 확정됩니다. 계속할까요?")) return;
+  try {
+    const r = await ev({ type: "meeting", choices: { [me]: route } });
+    state = r.state;
+  } catch (e) { fail(e); await refresh().catch(() => {}); }
+  render();
+}
+
+boot().catch((e) => { $app.innerHTML = `<p class="err">${esc(e.message)}</p>`; });
+</script>
+</body>
+</html>
