@@ -388,6 +388,19 @@ test("은하 지도: 행성마다 방식이 정해지고 시드로 같은 행성
     assert.match(await fx.text(), /window\.FX/);
     const moved = await fetch(`${base}/?session=abc&p=p1`, { redirect: "manual" });
     assert.equal(moved.status, 302);
+    assert.match(await (await fetch(`${base}/theme.js`)).text(), /window\.Theme/);
+    // 입장할 때마다 새 시드로 이야기가 짜인다. 짜인 이야기는 목록을 어지럽히지 않고 바로 플레이할 수 있다.
+    const enter = async (id: string) => fetch(`${base}/planets/${id}/enter`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    const e1 = (await (await enter(rpg.id)).json()) as any, e2 = (await (await enter(rpg.id)).json()) as any;
+    assert.notEqual(e1.seed, e2.seed);
+    assert.notEqual(e1.scenario_id, e2.scenario_id);
+    assert.match(e1.scenario_id, /-c\d+$/);
+    const after = ((await (await fetch(`${base}/planets`)).json()) as any[]).find((p) => p.id === rpg.id);
+    assert.deepEqual(after.scenario_ids, rpg.scenario_ids);
+    assert.ok(!((await (await fetch(`${base}/scenarios`)).json()) as any[]).some((x) => /-c\d+$/.test(x.scenario_id)));
+    const sess = await fetch(`${base}/scenarios/${e1.scenario_id}/sessions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ players: ["p1"] }) });
+    assert.equal(sess.status, 201);
+    assert.equal((await enter("ember")).status, 404);
   } finally {
     server.close();
   }

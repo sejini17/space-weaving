@@ -56,6 +56,7 @@
 <p style="text-align:center;margin:8px"><a href="/">🪐 은하 지도로</a></p>
 <main id="app"><p class="muted">불러오는 중…</p></main>
 <script src="/fx.js"></script>
+<script src="/theme.js"></script>
 <script>
 const $app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -69,68 +70,24 @@ const q = new URLSearchParams(location.search);
 const save = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const load = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 
-// ---- 그래픽: asset_tag로 고르는 코드 그림 (별도 에셋 없음) ----
+// ---- 그래픽·배경음: 입장 시드가 테마를 정한다 (theme.js) ----
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h; };
-function sceneSvg(tag) {
-  const h = hash(tag), hue = h % 360;
-  const stars = Array.from({ length: 24 }, (_, i) => `<circle cx="${(hash(tag + i) % 400)}" cy="${hash(tag + "y" + i) % 70}" r="${0.6 + (i % 3) * 0.4}" fill="#fff" opacity=".7"/>`).join("");
-  let body = "";
-  if (tag.includes("village")) {
-    body = `<rect y="100" width="400" height="40" fill="#2b3a2e"/><g fill="#8fa6c4"><path d="M40 100 a28 28 0 0 1 56 0z"/><path d="M130 100 a20 20 0 0 1 40 0z"/><path d="M220 100 a34 34 0 0 1 68 0z"/></g>
-      <rect x="330" y="40" width="14" height="60" fill="#d9d2c0"/><path d="M326 40 l21 -14 l21 14z" fill="#c0504d"/><circle cx="337" cy="34" r="5" fill="#ffe27a"/><path d="M337 34 L300 20 L300 48z" fill="#ffe27a" opacity=".25"/>`;
-  } else if (tag.includes("reactor") || tag.includes("room")) {
-    body = `<rect y="0" width="400" height="140" fill="#14161d"/><rect y="105" width="400" height="35" fill="#242838"/>
-      <circle cx="200" cy="70" r="34" fill="#ff7a59" opacity=".25"/><circle cx="200" cy="70" r="22" fill="#ff9a6b"/><circle cx="200" cy="70" r="10" fill="#fff2d8"/>
-      <g stroke="#59627f" stroke-width="3"><path d="M150 105v-30M250 105v-30M120 105v-50M280 105v-50"/></g>`;
-  } else if (tag.includes("forest")) {
-    body = `<rect y="105" width="400" height="35" fill="#16301f"/>` + Array.from({ length: 9 }, (_, i) => {
-      const x = 20 + i * 45 + (hash(tag + i) % 14), ht = 50 + (hash(tag + "h" + i) % 40);
-      return `<rect x="${x}" y="${105 - ht}" width="8" height="${ht}" fill="#3a2e24"/><circle cx="${x + 4}" cy="${105 - ht}" r="${18 + (i % 3) * 4}" fill="hsl(${150 + (i % 4) * 25} 55% 38%)" opacity=".9"/><circle cx="${x + 4}" cy="${105 - ht}" r="4" fill="#9dffd1" opacity=".8"/>`;
-    }).join("");
-  } else {
-    body = `<rect y="100" width="400" height="40" fill="hsl(${hue} 30% 22%)"/><path d="M0 100 L80 60 L150 100z M120 100 L220 40 L320 100z" fill="hsl(${hue} 25% 30%)"/>`;
-  }
-  const sky = tag.includes("reactor") || tag.includes("room") ? "" : `<rect width="400" height="140" fill="url(#g${h})"/>${stars}`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="scene" viewBox="0 0 400 140" role="img" aria-label="${esc(tag)}"><defs><linearGradient id="g${h}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="hsl(${(hue + 220) % 360} 45% 12%)"/><stop offset="1" stop-color="hsl(${(hue + 200) % 360} 40% 30%)"/></linearGradient></defs>${sky}${body}</svg>`;
+let TH = Theme.make(1, "rpg"), bgmPlayer = null;
+function useTheme(seed) {
+  if (bgmPlayer) bgmPlayer.stop();
+  TH = Theme.make(seed, "rpg"); Theme.apply(TH);
+  const p = TH.palette, r = document.documentElement.style;
+  r.setProperty("--bg", p.bg0); r.setProperty("--fg", p.text); r.setProperty("--accent", p.accent); r.setProperty("--soft", Theme.mix(p.bg0, p.bg1, 0.6));
+  r.setProperty("--line", p.ground2); r.setProperty("--muted", Theme.mix(p.text, p.bg0, 0.45));
+  bgmPlayer = Theme.bgm(TH);
 }
-function portraitSvg(tag, name) {
-  const h = hash(tag), skin = ["#f1c9a5", "#d9a77a", "#b98259"][h % 3];
-  const female = /female/.test(tag), child = /child/.test(tag), elder = /elder/.test(tag);
-  const hair = elder ? "#d8d8d8" : ["#2b2118", "#5b3a1e", "#1c1c28", "#8a4b2a"][h % 4];
-  const bg = `hsl(${h % 360} 35% 32%)`;
-  const hairShape = female || child ? `<path d="M18 36 q0 -22 22 -22 q22 0 22 22 v14 h-8 v-12 h-28 v12 h-8z" fill="${hair}"/>` : `<path d="M20 34 q2 -18 20 -18 q18 0 20 18 q-10 -8 -40 0z" fill="${hair}"/>`;
-  const extra = /smuggler/.test(tag) ? `<path d="M22 30 h36 v6 h-36z" fill="#444"/>` : /engineer/.test(tag) ? `<circle cx="30" cy="40" r="6" fill="none" stroke="#9fd" stroke-width="2"/><circle cx="50" cy="40" r="6" fill="none" stroke="#9fd" stroke-width="2"/>` : elder ? `<path d="M30 56 q10 12 20 0 q-10 6 -20 0z" fill="#e8e8e8"/>` : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" role="img" aria-label="${esc(name)}"><rect width="80" height="80" fill="${bg}"/><path d="M8 80 q4 -22 32 -22 q28 0 32 22z" fill="hsl(${(h * 7) % 360} 40% 45%)"/>${hairShape}<circle cx="40" cy="${child ? 42 : 40}" r="${child ? 13 : 15}" fill="${skin}"/>${hairShape.includes("v14") ? `<path d="M26 34 q14 -12 28 0 v-4 q-14 -14 -28 0z" fill="${hair}"/>` : ""}<circle cx="35" cy="41" r="1.8" fill="#222"/><circle cx="45" cy="41" r="1.8" fill="#222"/><path d="M36 48 q4 3 8 0" stroke="#7a3b2e" stroke-width="1.6" fill="none"/>${extra}</svg>`;
-}
-
-// ---- BGM: 브라우저에서 만들어 내는 잔잔한 소리 (파일 없음) ----
+const sceneSvg = (tag) => Theme.scene(TH, tag);
+const portraitSvg = (tag, name) => Theme.portrait(TH, tag, name);
 const Bgm = {
-  ctx: null, on: false, timer: null, tag: "",
-  SCALES: { village: [0, 2, 4, 7, 9], reactor: [0, 3, 5, 7, 10], forest: [0, 2, 3, 7, 8] },
-  kind(tag) { return tag.includes("village") ? "village" : tag.includes("reactor") || tag.includes("room") ? "reactor" : "forest"; },
-  start() {
-    if (window.FX && FX.muted) return false;
-    try { this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)(); this.ctx.resume(); } catch { return false; }
-    this.on = true; this.loop(); return true;
-  },
-  stop() { this.on = false; clearTimeout(this.timer); this.drone && this.drone.stop && this.drone.stop(); this.drone = null; },
-  note(freq, t, dur, vol, type = "sine") {
-    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
-    o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur + 0.05);
-  },
-  loop() {
-    if (!this.on || (window.FX && FX.muted)) return;
-    const c = this.ctx, k = this.kind(this.tag), sc = this.SCALES[k], root = k === "reactor" ? 55 : k === "forest" ? 65.4 : 73.4;
-    const t = c.currentTime + 0.05;
-    this.note(root, t, 5, 0.05, "triangle"); this.note(root * 1.5, t, 5, 0.025, "sine");
-    for (let i = 0; i < 3; i++) {
-      const deg = sc[Math.floor(Math.random() * sc.length)], oct = Math.random() < 0.5 ? 4 : 8;
-      this.note(root * oct * 2 ** (deg / 12), t + 0.6 + i * 1.3 + Math.random() * 0.5, 2.2, 0.03);
-    }
-    this.timer = setTimeout(() => this.loop(), 4800);
-  },
-  setPlace(tag) { this.tag = tag; },
+  get on() { return !!bgmPlayer && bgmPlayer.on; },
+  start() { return bgmPlayer ? bgmPlayer.start() : false; },
+  stop() { bgmPlayer && bgmPlayer.stop(); },
+  setPlace() {},
 };
 
 let sc, sid, me, state, texts, loc, logLines = [], grammarInfo = null, plan = {};
@@ -247,25 +204,26 @@ async function lookupPlanet(id, seed, scenarioId) {
   if (!id) return null;
   try {
     const list = await api("/planets"), pl = list.find((x) => x.id === id); if (!pl) return null;
-    const idx = Math.max(0, pl.scenario_ids.indexOf(scenarioId));
-    return { name: pl.name, seed, variant: idx + 1, of: pl.scenario_ids.length, id };
+    return { name: pl.name, seed, id };
   } catch { return null; }
 }
-async function startPlanet(planetId, seed) {
+async function startPlanet(planetId) {
   const list = await api("/planets"), pl = list.find((x) => x.id === planetId);
   if (!pl || pl.mode !== "rpg" || !pl.scenario_ids.length) return goHub();
-  const idx = seed % pl.scenario_ids.length, scenarioId = pl.scenario_ids[idx];
+  const ent = await api(`/planets/${planetId}/enter`, { method: "POST", body: {} }), seed = ent.seed, scenarioId = ent.scenario_id;
+  useTheme(seed);
   const r = await api(`/scenarios/${scenarioId}/sessions`, { method: "POST", body: { players: ["p1", "p2"] } });
   me = "p1"; plan = {};
   save("sw.session", r.session_id); save("sw.player", me); save("sw.scenario", scenarioId);
   history.replaceState(null, "", `/play?session=${r.session_id}&p=p1&scenario=${encodeURIComponent(scenarioId)}&planet=${planetId}&seed=${seed}`);
-  planetInfo = { name: pl.name, seed, variant: idx + 1, of: pl.scenario_ids.length, id: planetId };
+  planetInfo = { name: pl.name, seed, id: planetId };
   await enter(r.session_id, scenarioId, { fresh: true });
 }
 async function boot() {
+  useTheme(Number(q.get("seed")) || 1);
   try { grammarInfo = await api("/grammar"); } catch { grammarInfo = null; }
-  const planetId = q.get("planet"), seed = Math.max(1, Math.floor(Number(q.get("seed")) || Math.random() * 9000 + 1000));
-  if (planetId && !q.get("session")) return startPlanet(planetId, seed);
+  const planetId = q.get("planet");
+  if (planetId && !q.get("session")) return startPlanet(planetId);
   sid = q.get("session") || load("sw.session");
   me = q.get("p") || load("sw.player") || "p1";
   if (sid) {
@@ -298,7 +256,7 @@ function render() {
   const invite = `${location.origin}/play?session=${sid}&p=${me === "p1" ? "p2" : "p1"}&scenario=${encodeURIComponent(sc.scenario_id)}`;
   $app.innerHTML = `
     <h1>${esc(sc.premise)}</h1>
-    <div class="muted">${planetInfo ? `🪐 ${esc(planetInfo.name)} · 시드 ${planetInfo.seed} · 이야기 ${planetInfo.variant}/${planetInfo.of} · ` : ""}플레이어 ${esc(me)} · <span class="days ${days <= 5 ? "low" : ""}">남은 날 ${days}</span> · <a href="${esc(invite)}" target="_blank">상대 초대 링크</a> · <a href="/">은하 지도</a></div>
+    <div class="muted">${planetInfo ? `🪐 ${esc(planetInfo.name)} · 시드 ${planetInfo.seed} · ` : ""}플레이어 ${esc(me)} · <span class="days ${days <= 5 ? "low" : ""}">남은 날 ${days}</span> · <a href="${esc(invite)}" target="_blank">상대 초대 링크</a> · <a href="/">은하 지도</a></div>
     <div id="mapslot"></div><div id="near" class="muted"></div>
     <p><b>${esc(sc.conflict.question)}</b></p>
     <div class="row">${sc.locations.map((l) => `<button data-loc="${esc(l.id)}" class="${l.id === loc ? "on" : ""}">${esc(l.name)}${others(l.id)}</button>`).join("")}</div>
@@ -600,7 +558,7 @@ async function revealEnding(votes) {
 // ---- 시작 화면 ----
 async function titleCard() {
   const first = sc.locations[0];
-  const o = overlay(`<div class="bgscene">${bgScene(first.asset_tag)}</div><div class="center"><div class="muted2">${planetInfo ? `${esc(planetInfo.name)} · 시드 ${planetInfo.seed} · 이야기 ${planetInfo.variant}/${planetInfo.of}` : esc(sc.scenario_id)}</div><div class="big small" id="tp"></div><div class="muted2" id="tq"></div><button id="tgo" class="go" hidden>이야기 시작 ▶</button></div>`, "title");
+  const o = overlay(`<div class="bgscene">${bgScene(first.asset_tag)}</div><div class="center"><div class="muted2">${planetInfo ? `${esc(planetInfo.name)} · 시드 ${planetInfo.seed}` : esc(sc.scenario_id)}</div><div class="big small" id="tp"></div><div class="muted2" id="tq"></div><button id="tgo" class="go" hidden>이야기 시작 ▶</button></div>`, "title");
   await FX.type(o.querySelector("#tp"), sc.premise, { speed: 32 });
   await FX.type(o.querySelector("#tq"), `“${sc.conflict.question}”`, { speed: 28, sound: false });
   const b = o.querySelector("#tgo"); b.hidden = false; FX.pop(b); FX.sfx("chime");

@@ -49,6 +49,7 @@
 </div>
 <div id="warp"><canvas></canvas></div>
 <script src="/fx.js"></script>
+<script src="/theme.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -114,24 +115,23 @@ function select(id) {
   const [mname, mdesc] = MODE[p.mode];
   const panel = $("#panel"); panel.hidden = false; panel.classList.remove("fx-fade"); void panel.offsetWidth; panel.classList.add("fx-fade");
   panel.innerHTML = `<h2>${esc(p.name)}<span class="badge2">${mname}</span></h2><p class="tag">${esc(p.tagline)}</p><p class="blurb">${esc(p.blurb)}</p>
-    <p class="muted">${mdesc} 이 행성에는 ${p.variants}가지 이야기가 있고, 시드 번호가 어떤 이야기가 펼쳐질지 정한다. 같은 시드는 같은 이야기다.</p>
-    <div class="row"><label class="muted">시드 <input id="seed" type="number" min="1" max="2000000000" value="${seed}"></label><button id="dice" title="무작위">🎲</button><button class="go" id="land" ${p.available ? "" : "disabled"}>착륙 🚀</button></div>`;
-  $("#seed").oninput = (e) => { seed = Math.max(1, Math.floor(Number(e.target.value) || 1)); };
-  $("#dice").onclick = () => { seed = Math.floor(Math.random() * 9000) + 1000; $("#seed").value = seed; FX.sfx("drum"); FX.pop($("#seed")); };
+    <p class="muted">${mdesc} 착륙할 때마다 이야기, 풍경, 인물, 배경음이 새로 정해진다.</p>
+    <div class="row"><button class="go" id="land" ${p.available ? "" : "disabled"}>착륙 🚀</button></div>`;
   $("#land").onclick = () => land(p);
   panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
 function land(p) {
-  const url = p.mode === "rpg" ? `/play?planet=${p.id}&seed=${seed}` : `/strategy/${PATH[p.mode]}?seed=${seed}&scenario=${encodeURIComponent(p.scenario_id)}`;
+  seed = Math.floor(Math.random() * 2000000000) + 1;
+  const url = p.mode === "rpg" ? `/play?planet=${p.id}` : `/strategy/${PATH[p.mode]}?seed=${seed}&scenario=${encodeURIComponent(p.scenario_id)}`;
   const w = $("#warp"), c = w.querySelector("canvas"), g = c.getContext("2d");
   c.width = innerWidth; c.height = innerHeight; w.classList.add("on"); FX.sfx("whoosh"); FX.tone(180, 1.1, { type: "sawtooth", vol: .05, slide: 900 });
   const n = 140, st = Array.from({ length: n }, () => ({ a: Math.random() * Math.PI * 2, d: Math.random() * 40, v: 2 + Math.random() * 6 }));
-  const t0 = performance.now();
+  const wc = Theme.make(seed).palette.accent, t0 = performance.now();
   (function f(t) {
     const k = (t - t0) / 1200;
     g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(0, 0, c.width, c.height);
-    for (const s of st) { s.d += s.v * (1 + k * 6); const x = c.width / 2 + Math.cos(s.a) * s.d, y = c.height / 2 + Math.sin(s.a) * s.d; g.strokeStyle = p.color; g.lineWidth = 1 + k * 2; g.beginPath(); g.moveTo(c.width / 2 + Math.cos(s.a) * s.d * .7, c.height / 2 + Math.sin(s.a) * s.d * .7); g.lineTo(x, y); g.stroke(); }
+    for (const s of st) { s.d += s.v * (1 + k * 6); const x = c.width / 2 + Math.cos(s.a) * s.d, y = c.height / 2 + Math.sin(s.a) * s.d; g.strokeStyle = wc; g.lineWidth = 1 + k * 2; g.beginPath(); g.moveTo(c.width / 2 + Math.cos(s.a) * s.d * .7, c.height / 2 + Math.sin(s.a) * s.d * .7); g.lineTo(x, y); g.stroke(); }
     if (k < 1) requestAnimationFrame(f); else location.href = url;
   })(t0);
 }

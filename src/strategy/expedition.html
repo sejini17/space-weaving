@@ -11,8 +11,8 @@
   .die.roll { animation: tumble .25s linear infinite; } .die.foe { background: #ffcfc2; } @keyframes tumble { 25% { transform: rotate(15deg) translateY(-6px); } 75% { transform: rotate(-15deg) translateY(-6px); } }
   .vs { font-size: 22px; } .center { text-align: center; } #log p { margin: 3px 0; }
 </style></head>
-<body><script src="/strategy/common.js"></script>
-<script>(() => { const v = Number(new URLSearchParams(location.search).get("seed")); window.__seed = v > 0 ? Math.floor(v) : undefined; })();</script>
+<body><script src="/theme.js"></script><script>(() => { const v = Number(new URLSearchParams(location.search).get("seed")); window.__seed = v > 0 ? Math.floor(v) : undefined; })();</script>
+<script src="/strategy/common.js"></script>
 <main><div class="row"><h1 id="title">🤿 심해 잠수</h1><span class="muted"><a href="/">← 은하 지도</a></span></div><p class="muted" id="blurb"></p>
 <div class="hud" id="hud"></div>
 <div class="stage"><canvas id="cv" width="900" height="300"></canvas></div>

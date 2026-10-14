@@ -16,8 +16,8 @@
   #log p { margin: 4px 0; } .modal { border-color: var(--warn); animation: fadein .4s both; } .end { text-align: center; } .end h2 { color: var(--fg); font-size: 22px; }
   .ap i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); margin-right: 3px; transition: transform .2s, opacity .2s; } .ap i.off { opacity: .2; transform: scale(.6); }
 </style></head>
-<body><script src="/strategy/common.js"></script>
-<script>(() => { const v = Number(new URLSearchParams(location.search).get("seed")); window.__seed = v > 0 ? Math.floor(v) : undefined; })();</script>
+<body><script src="/theme.js"></script><script>(() => { const v = Number(new URLSearchParams(location.search).get("seed")); window.__seed = v > 0 ? Math.floor(v) : undefined; })();</script>
+<script src="/strategy/common.js"></script>
 <main id="app"><p class="muted">불러오는 중…</p></main>
 <script>
 const $app = document.getElementById("app");

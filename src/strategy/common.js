@@ -47,6 +47,22 @@ const Snd = (() => {
   return { sfx: new Proxy(sfx, { get: (t, k) => (...a) => { try { t[k](...a); } catch {} } }), music, button, tone, noise };
 })();
 
+/** 입장 시드가 있으면 색(색상 회전), 입자, 배경음을 시드로 통째로 바꾼다 (theme.js). */
+const Skin = (() => {
+  if (!window.Theme || !window.__seed) return null;
+  const TH = Theme.make(window.__seed), r = Theme.mulberry(window.__seed ^ 77), spin = Math.floor(r() * 360), sat = 0.85 + r() * 0.5;
+  Theme.apply(TH); const root = document.documentElement.style;
+  root.setProperty("--accent", TH.palette.accent);
+  const st = document.createElement("style"); st.textContent = `canvas { filter: hue-rotate(${spin}deg) saturate(${sat.toFixed(2)}); } body { background: linear-gradient(${TH.palette.bg0}, ${TH.palette.bg1}) fixed !important; }`; document.head.appendChild(st);
+  const ov = document.createElement("canvas"); ov.style.cssText = "position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;filter:none;background:transparent;border:0;border-radius:0;margin:0"; ov.width = innerWidth; ov.height = innerHeight;
+  const start = () => { document.body.appendChild(ov); const g = ov.getContext("2d"), P = Theme.particles(TH, ov.width, ov.height); let last = performance.now(); (function f(t) { g.clearRect(0, 0, ov.width, ov.height); P.draw(g, t - last, t); last = t; requestAnimationFrame(f); })(last); };
+  if (document.body) start(); else addEventListener("DOMContentLoaded", start);
+  const player = Theme.bgm(TH), baseMusic = Snd.music;
+  Snd.music = () => { player.start(); };
+  addEventListener("sw-mute-change", () => {});
+  return { TH, player };
+})();
+
 const baseCss = `
   :root { --bg:#0e1420; --panel:#17202f; --fg:#e6ecf5; --muted:#8a97ab; --line:#2a3750; --accent:#5aa2ff; --ok:#4ade80; --bad:#f87171; --warn:#fbbf24; }
   * { box-sizing: border-box; } body { font: 15px/1.5 system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--fg); }

@@ -7,6 +7,7 @@ import { loadGrammar } from "../core/validate.ts";
 import type { Pool } from "../db/pool.ts";
 import { decideReview, enqueueSeed } from "../pipeline/jobs.ts";
 import { loadStrategyScenarios, strategyRoute } from "../strategy/routes.ts";
+import { compose } from "../pipeline/composer.ts";
 import { generatePlanet, loadGeneratedColonies, PlanetLimitError, publishedGeneratedPlanets, syncGeneratedPlanets } from "../pipeline/planets.ts";
 
 class HttpError extends Error {
@@ -40,6 +41,7 @@ const reviewPage = readFileSync(new URL("./review.html", import.meta.url), "utf8
 const playPage = readFileSync(new URL("./play.html", import.meta.url), "utf8");
 const hubPage = readFileSync(new URL("./hub.html", import.meta.url), "utf8");
 const fxScript = readFileSync(new URL("./fx.js", import.meta.url), "utf8");
+const themeScript = readFileSync(new URL("./theme.js", import.meta.url), "utf8");
 const planetCatalog: PlanetDef[] = JSON.parse(readFileSync(new URL("../../planets/planets.json", import.meta.url), "utf8"));
 
 interface PlanetDef { id: string; name: string; mode: "rpg" | "colony" | "arena" | "expedition"; scenario_id: string; [k: string]: unknown }
@@ -123,6 +125,11 @@ export function createApi(pool: Pool, grammar: Grammar = loadGrammar(), opts: { 
       return void res.end();
     }
 
+    if (m === "GET" && url.pathname === "/theme.js") {
+      res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" });
+      return void res.end(themeScript);
+    }
+
     if (m === "GET" && url.pathname === "/fx.js") {
       res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" });
       return void res.end(fxScript);
@@ -184,6 +191,31 @@ export function createApi(pool: Pool, grammar: Grammar = loadGrammar(), opts: { 
       }
     }
 
+    // 행성 입장: 입장할 때마다 새 시드로 이야기를 짜 맞춘다(인물·장소·시간제한이 매번 바뀐다). 화면 테마는 같은 시드로 클라이언트가 만든다.
+    if (m === "POST" && parts[0] === "planets" && parts[2] === "enter" && parts.length === 3) {
+      const cat = planetCatalog.find((p) => p.id === parts[1]);
+      const gen = cat ? null : (await publishedGeneratedPlanets(pool)).find((g) => g.spec.id === parts[1]);
+      const baseId = cat ? cat.scenario_id : gen?.scenario_id;
+      if (!baseId || (cat ? cat.mode : gen!.mode) !== "rpg") throw new HttpError(404, "대화형 행성이 아니다");
+      await pool.query("delete from scenario_version v where v.scenario_id ~ '-c[0-9]+$' and v.created_at < now() - interval '12 hours' and not exists (select 1 from scenario_instance i where i.scenario_version_id = v.id)");
+      const skel = await pool.query(
+        "select distinct on (scenario_id) scenario_id, data, texts from scenario_version where status = 'PUBLISHED' and scenario_id !~ '-c[0-9]+$' and (scenario_id = $1 or scenario_id ~ ('^' || $1 || '-s[0-9]+$')) order by scenario_id, version desc",
+        [baseId],
+      );
+      if (!skel.rowCount) throw new HttpError(404, "이야기가 아직 없다");
+      for (let tries = 0; tries < 8; tries++) {
+        const seed = randomInt(1, 2 ** 31 - 1), row = skel.rows[seed % skel.rowCount!];
+        const c = compose({ scenario: row.data, texts: row.texts }, seed);
+        if (!c) continue;
+        await pool.query(
+          "insert into scenario_version (scenario_id, version, status, data, texts, validation_report, published_at) values ($1, 1, 'PUBLISHED', $2, $3, $4, now())",
+          [c.scenario.scenario_id, c.scenario, c.texts, { source: "composed", base: row.scenario_id, seed }],
+        );
+        return send(res, 201, { scenario_id: c.scenario.scenario_id, seed, base: row.scenario_id });
+      }
+      throw new HttpError(500, "이야기를 짜지 못했다");
+    }
+
     if (m === "GET" && url.pathname === "/review") {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       return void res.end(reviewPage);
@@ -234,7 +266,7 @@ export function createApi(pool: Pool, grammar: Grammar = loadGrammar(), opts: { 
     if (m === "GET" && url.pathname === "/scenarios") {
       const r = await pool.query(
         `select distinct on (scenario_id) scenario_id, version, data->>'premise' as premise, published_at
-         from scenario_version where status = 'PUBLISHED' order by scenario_id, version desc`,
+         from scenario_version where status = 'PUBLISHED' and scenario_id !~ '-c[0-9]+$' order by scenario_id, version desc`,
       );
       return send(res, 200, r.rows);
     }

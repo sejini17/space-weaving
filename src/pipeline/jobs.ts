@@ -217,7 +217,7 @@ export async function decideReview(
 export async function recentPublished(pool: Pool, limit = 50) {
   const r = await pool.query(
     `select distinct on (scenario_id) scenario_id, data->>'premise' as premise, data, texts
-     from scenario_version where status = 'PUBLISHED' order by scenario_id, version desc limit $1`,
+     from scenario_version where status = 'PUBLISHED' and scenario_id !~ '-c[0-9]+$' order by scenario_id, version desc limit $1`,
     [limit],
   );
   return r.rows.map((row) => ({

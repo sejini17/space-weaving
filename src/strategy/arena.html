@@ -7,8 +7,8 @@
   .ov h2 { margin: 0; font-size: 26px; } .cards { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; } .cards button { width: 170px; text-align: center; padding: 14px 8px; border-color: #ff7a3d; animation: fadein .4s both; } .cards button b { display: block; font-size: 17px; margin-bottom: 4px; }
   .hint { color: #c9a08a; font-size: 13px; }
 </style></head>
-<body><script src="/strategy/common.js"></script>
-<script>(() => { const v = Number(new URLSearchParams(location.search).get("seed")); window.__seed = v > 0 ? Math.floor(v) : undefined; })();</script>
+<body><script src="/theme.js"></script><script>(() => { const v = Number(new URLSearchParams(location.search).get("seed")); window.__seed = v > 0 ? Math.floor(v) : undefined; })();</script>
+<script src="/strategy/common.js"></script>
 <main><div class="row"><h1 id="title">🔥 분화구 아레나</h1><span class="muted"><a href="/">← 은하 지도</a></span></div><p class="muted" id="blurb"></p>
 <div class="wrap"><canvas id="cv" width="900" height="560"></canvas><div class="ov" id="ov"><p class="muted">불러오는 중…</p></div></div>
 <p class="hint">이동 WASD/방향키 · 조준 마우스 · 발사 클릭(누르고 있기) · 대시 Space/Shift (무적) · 모바일: 화면을 드래그해 이동, 자동 사격</p></main>
