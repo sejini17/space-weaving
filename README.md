@@ -13,7 +13,7 @@ AI가 시나리오를 자동으로 생성·검증·게시하는 확장형 우주
 | `api` | 시드 등록, 작업 조회, 게시된 시나리오 조회, 플레이 세션 | `npm run api` |
 
 ```
-시드 → 골격 → NPC → 루트·규칙 → 본문 → 정적 검사 → 시뮬레이션 → 게시
+시드 → 골격 → NPC → 루트·규칙 → 본문 → 정적 검사 → 시뮬레이션 → 품질 심사 → 게시 또는 사람 검토
                          ▲                              │ 실패하면 오류 목록과 함께 routes 단계부터 재생성 (3회 실패 시 REJECTED)
                          └──────────────────────────────┘
 ```
@@ -37,6 +37,18 @@ GENERATOR=openai WEAVING_MODEL=<모델> OPENAI_BASE_URL=https://generativelangua
 
 `response_format`을 지원하지 않는 서버는 `WEAVING_JSON_MODE=off`로 끈다. 프롬프트에 스키마와 골든 샘플이 들어가 입력이 1만 토큰 안팎이므로, 로컬 모델은 컨텍스트 길이를 충분히 늘려서 쓴다(Ollama는 기본값이 작다). 작은 모델은 구조가 틀리는 일이 많지만, 검증이 오류 목록과 함께 3번까지 다시 만들게 하므로 통과율과 재시도 횟수로 모델을 비교할 수 있다.
 
+## 품질 심사와 사람 검토
+
+검증을 통과한 시나리오는 품질 심사를 거친다. 항목은 갈등 명료성, 대가(모든 답에 대가가 있는가), NPC 깊이, 후일담, 새로움(이미 게시된 시나리오와의 유사도)이고, 각 0~1점이며 평균이 종합 점수다. 종합 점수는 모델이 아니라 코드가 계산한다. `mock` 생성기는 규칙 기반 심사만 하고, `anthropic`/`openai`는 모델에게 같은 채점표로 심사를 시킨다.
+
+| 환경 변수 | 설명 |
+|---|---|
+| `REVIEW_MODE` | `auto`(기본): 기준 이상이면 바로 게시, 미달이면 사람 검토. `human`: 모두 사람 검토 |
+| `REVIEW_MIN_SCORE` | 자동 게시 기준 (기본 0.7) |
+| `REVIEW_TOKEN` | 설정하면 검토 API가 `Authorization: Bearer <토큰>`을 요구한다 (api 서비스) |
+
+심사기가 실패하면 게시하지 않고 오류와 함께 사람 검토로 보낸다. 검토 화면은 `http://localhost:8080/review`(토큰을 쓰면 `?token=...`)이고, 게시/반려한 결과는 심사 점수와 함께 기록되어 `GET /reviews/stats`에서 일치율을 볼 수 있다. 일치율이 충분히 높아지면 `REVIEW_MODE=auto`로 사람 검토를 줄이는 근거가 된다.
+
 ## 실행
 
 ```sh
@@ -58,6 +70,7 @@ Docker 없이 실행하려면 PostgreSQL을 직접 띄우고 `DATABASE_URL=postg
 | `GET /scenarios`, `GET /scenarios/:id` | 게시된 최신 버전 목록과 본문 |
 | `POST /scenarios/:id/sessions` | `{players:["p1","p2"]}`로 플레이 세션 생성 |
 | `GET /sessions/:id` | 세션 상태 |
+| `GET /review`, `GET /reviews`, `GET /reviews/:id`, `POST /reviews/:id/decision`, `GET /reviews/stats` | 사람 검토 화면과 API |
 | `POST /sessions/:id/events` | `{type:"trust"\|"clue"\|"meeting", ...}`를 서버가 판정해 적용 |
 
 `trust` 이벤트는 개발용이다. 신뢰도를 올리는 실제 행동(부탁 수행, 대화)은 아직 시나리오 데이터에 없다.
@@ -66,8 +79,8 @@ Docker 없이 실행하려면 PostgreSQL을 직접 띄우고 `DATABASE_URL=postg
 
 ```sh
 npm install
-npm test                                              # DB 없이 41개 (통합 테스트 6개는 건너뜀)
-DATABASE_URL=postgres://... npm test                  # 전체 47개 (테스트가 테이블을 비운다: 개발용 DB에만 쓴다)
+npm test                                              # DB 없이 실행 (통합 테스트는 건너뜀)
+DATABASE_URL=postgres://... npm test                  # 통합 테스트 포함 (테스트가 테이블을 비운다: 개발용 DB에만 쓴다)
 ```
 
 Node 22.18 이상의 타입 제거 실행을 쓰므로 빌드 단계가 없다.

@@ -14,6 +14,7 @@ export interface AnthropicOptions {
 export function anthropicGenerator(opts: AnthropicOptions): Generator {
   const doFetch = opts.fetchImpl ?? fetch;
   return {
+    name: `anthropic:${opts.model}`,
     async stage(name, ctx) {
       const { system, user } = buildPrompt(name, ctx);
       const res = await doFetch(`${opts.baseUrl ?? "https://api.anthropic.com"}/v1/messages`, {

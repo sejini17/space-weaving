@@ -19,6 +19,7 @@ export interface OpenAiCompatibleOptions {
 export function openaiCompatibleGenerator(opts: OpenAiCompatibleOptions): Generator {
   const doFetch = opts.fetchImpl ?? fetch;
   return {
+    name: `openai:${opts.model}`,
     async stage(name, ctx) {
       const { system, user } = buildPrompt(name, ctx);
       const headers: Record<string, string> = { "content-type": "application/json" };

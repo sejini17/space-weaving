@@ -5,7 +5,7 @@ import { mockGenerator } from "./generators/mock.ts";
 import { openaiCompatibleGenerator } from "./generators/openai.ts";
 import type { Generator } from "./generators/types.ts";
 import { loadExample } from "./example.ts";
-import { reapStale, runOnce } from "./run.ts";
+import { reapStale, reviewConfigFromEnv, runOnce } from "./run.ts";
 
 export function pickGenerator(env = process.env): Generator {
   if ((env.GENERATOR ?? "mock") === "anthropic") {
@@ -27,7 +27,7 @@ export function pickGenerator(env = process.env): Generator {
 
 /** 대기열을 계속 비운다. signal이 abort되면 현재 작업을 마치고 멈춘다. */
 export async function workerLoop(pool: Pool, generator: Generator, signal: AbortSignal, pollMs = 1000) {
-  const deps = { generator, grammar: loadGrammar(), example: loadExample(), log: (m: string) => console.log(`[worker] ${m}`) };
+  const deps = { generator, grammar: loadGrammar(), example: loadExample(), review: reviewConfigFromEnv(), log: (m: string) => console.log(`[worker] ${m}`) };
   let lastReap = 0;
   while (!signal.aborted) {
     if (Date.now() - lastReap > 60_000) {

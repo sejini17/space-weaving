@@ -1,15 +1,49 @@
 import { simulate } from "../core/simulate.ts";
 import type { Grammar, Scenario } from "../core/types.ts";
+import { normalizeReview, type Review } from "../core/review.ts";
 import { validateScenario, type Issue } from "../core/validate.ts";
 import type { Pool } from "../db/pool.ts";
 import type { Example, Generator } from "./generators/types.ts";
-import { advanceStage, claimJob, failValidation, getSeed, markValidating, publish, reapStale, scheduleRetry, STAGES, type Job } from "./jobs.ts";
+import { advanceStage, claimJob, failValidation, getSeed, markValidating, publish, reapStale, recentPublished, scheduleRetry, STAGES, type Job } from "./jobs.ts";
 
 export interface Deps {
   generator: Generator;
   grammar: Grammar;
   example: Example;
   log?: (msg: string) => void;
+  /** auto: 점수가 기준 이상이면 바로 게시, human: 모두 사람 검토를 거친다. 기준 미달은 항상 사람 검토. */
+  review?: { mode: "auto" | "human"; minScore: number };
+}
+
+export const DEFAULT_REVIEW = { mode: "auto", minScore: 0.7 } as const;
+
+export function reviewConfigFromEnv(env = process.env): NonNullable<Deps["review"]> {
+  const minScore = env.REVIEW_MIN_SCORE ? Number(env.REVIEW_MIN_SCORE) : DEFAULT_REVIEW.minScore;
+  if (!Number.isFinite(minScore) || minScore < 0 || minScore > 1) throw new Error("REVIEW_MIN_SCORE는 0~1 숫자여야 한다");
+  if (env.REVIEW_MODE && env.REVIEW_MODE !== "auto" && env.REVIEW_MODE !== "human") throw new Error("REVIEW_MODE는 auto 또는 human");
+  return { mode: (env.REVIEW_MODE as "auto" | "human") || DEFAULT_REVIEW.mode, minScore };
+}
+
+/** 품질 심사(검증 3겹). 심사기 오류는 게시를 막지 않고 사람 검토로 보낸다. */
+async function reviewScenario(pool: Pool, scenario: Scenario, texts: Record<string, string>, deps: Deps) {
+  const cfg = deps.review ?? DEFAULT_REVIEW;
+  let review: Review | null = null;
+  let error: string | null = null;
+  try {
+    const out = await deps.generator.stage("review", {
+      seed: {},
+      draft: { ...scenario, texts },
+      grammar: deps.grammar,
+      example: deps.example,
+      existing: await recentPublished(pool),
+    });
+    review = normalizeReview(out, deps.generator.name ?? "generator");
+  } catch (e) {
+    error = String((e as Error).message ?? e);
+  }
+  const passed = review !== null && review.overall >= cfg.minScore;
+  const stored = review ? { ...review, min_score: cfg.minScore, passed } : { error, passed: false, min_score: cfg.minScore };
+  return { stored, status: cfg.mode === "auto" && passed ? ("PUBLISHED" as const) : ("READY" as const) };
 }
 
 const DRAFT_KEYS = ["scenario_id", "premise", "locations", "npcs", "conflict", "clues", "routes"];
@@ -60,9 +94,10 @@ export async function processJob(pool: Pool, job: Job, deps: Deps): Promise<stri
   const scenario = assemble(merged, deps.grammar.grammar_version);
   const { issues, report } = collectIssues(scenario, merged.texts ?? {}, deps, job.id);
   if (issues.length === 0) {
-    const pub = await publish(pool, job, scenario, merged.texts, report);
-    log(`job ${job.id} published ${scenario.scenario_id} v${pub?.version}`);
-    return "PUBLISHED";
+    const { stored, status } = await reviewScenario(pool, scenario, merged.texts, deps);
+    const pub = await publish(pool, job, scenario, merged.texts, report, stored, status);
+    log(`job ${job.id} ${status === "PUBLISHED" ? "published" : "waiting for human review:"} ${scenario.scenario_id} v${pub?.version} (score ${"overall" in stored ? stored.overall : "n/a"})`);
+    return status;
   }
   const next = await failValidation(pool, job, { ...merged, errors: issues }, report);
   log(`job ${job.id} validation failed (${issues.length} issues) → ${next}`);

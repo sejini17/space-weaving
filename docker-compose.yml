@@ -21,6 +21,7 @@ services:
     environment:
       DATABASE_URL: postgres://weaving:weaving@db:5432/weaving
       PORT: "8080"
+      REVIEW_TOKEN: ${REVIEW_TOKEN:-}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -33,6 +34,8 @@ services:
     environment:
       DATABASE_URL: postgres://weaving:weaving@db:5432/weaving
       GENERATOR: ${GENERATOR:-mock}
+      REVIEW_MODE: ${REVIEW_MODE:-auto}
+      REVIEW_MIN_SCORE: ${REVIEW_MIN_SCORE:-0.7}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       WEAVING_MODEL: ${WEAVING_MODEL:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}

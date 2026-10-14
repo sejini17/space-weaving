@@ -1,9 +1,11 @@
+import { timingSafeEqual } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { addTrust, collectClue, createState, resolveMeeting } from "../core/executor.ts";
 import type { GameState, Grammar, Scenario } from "../core/types.ts";
 import { loadGrammar } from "../core/validate.ts";
 import type { Pool } from "../db/pool.ts";
-import { enqueueSeed } from "../pipeline/jobs.ts";
+import { decideReview, enqueueSeed } from "../pipeline/jobs.ts";
 
 class HttpError extends Error {
   status: number;
@@ -32,6 +34,8 @@ async function readBody(req: IncomingMessage): Promise<any> {
   }
 }
 
+const reviewPage = readFileSync(new URL("./review.html", import.meta.url), "utf8");
+
 const send = (res: ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
   res.end(JSON.stringify(body));
@@ -41,7 +45,15 @@ const send = (res: ServerResponse, status: number, body: unknown) => {
  * 가장 작은 API. 시드 등록, 작업 조회, 게시된 시나리오 조회, 플레이 세션.
  * 세션 상태는 서버만 바꾼다. 클라이언트는 이벤트를 보내고 서버가 판정한 결과를 받는다.
  */
-export function createApi(pool: Pool, grammar: Grammar = loadGrammar()): Server {
+export function createApi(pool: Pool, grammar: Grammar = loadGrammar(), opts: { reviewToken?: string } = {}): Server {
+  /** 검토 API는 토큰이 설정되어 있으면 Bearer 토큰을 요구한다. */
+  function requireReviewer(req: IncomingMessage) {
+    if (!opts.reviewToken) return;
+    const got = Buffer.from(String(req.headers.authorization ?? ""));
+    const want = Buffer.from(`Bearer ${opts.reviewToken}`);
+    if (got.length !== want.length || !timingSafeEqual(got, want)) throw new HttpError(401, "검토 토큰이 필요하다");
+  }
+
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? "/", "http://localhost");
     const parts = url.pathname.split("/").filter(Boolean);
@@ -69,6 +81,53 @@ export function createApi(pool: Pool, grammar: Grammar = loadGrammar()): Server 
       );
       if (!r.rows[0]) throw new HttpError(404, "없는 작업");
       return send(res, 200, { ...r.rows[0], id: Number(r.rows[0].id) });
+    }
+
+    if (m === "GET" && url.pathname === "/review") {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      return void res.end(reviewPage);
+    }
+
+    if (parts[0] === "reviews") {
+      requireReviewer(req);
+      if (m === "GET" && parts.length === 1) {
+        const r = await pool.query(
+          `select id, scenario_id, version, data->>'premise' as premise, review, created_at
+           from scenario_version where status = 'READY' order by id`,
+        );
+        return send(res, 200, r.rows.map((x) => ({ ...x, id: Number(x.id) })));
+      }
+      if (m === "GET" && parts[1] === "stats" && parts.length === 2) {
+        const r = await pool.query(
+          `select count(*) filter (where human_decision is not null) as decided,
+                  count(*) filter (where human_decision is not null and coalesce((review->>'passed')::boolean, false) = (human_decision = 'approve')) as agree
+           from scenario_version`,
+        );
+        const decided = Number(r.rows[0].decided);
+        const agree = Number(r.rows[0].agree);
+        return send(res, 200, { decided, agree, agreement_rate: decided ? agree / decided : null });
+      }
+      if (parts.length >= 2) {
+        if (!/^\d+$/.test(parts[1])) throw new HttpError(400, "잘못된 version id");
+        if (m === "GET" && parts.length === 2) {
+          const r = await pool.query(
+            `select id, scenario_id, version, status, data as scenario, texts, validation_report, review, human_decision, human_note
+             from scenario_version where id = $1`,
+            [parts[1]],
+          );
+          if (!r.rows[0]) throw new HttpError(404, "없는 버전");
+          return send(res, 200, { ...r.rows[0], id: Number(r.rows[0].id) });
+        }
+        if (m === "POST" && parts[2] === "decision") {
+          const body = await readBody(req);
+          if (body.decision !== "approve" && body.decision !== "reject") throw new HttpError(400, "decision은 approve 또는 reject");
+          const str = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+          const out = await decideReview(pool, Number(parts[1]), body.decision, str(body.reviewer, 80), str(body.note, 2000));
+          if (out === "not_found") throw new HttpError(404, "없는 버전");
+          if (out === "not_pending") throw new HttpError(409, "검토 대기 중인 버전이 아니다");
+          return send(res, 200, out);
+        }
+      }
     }
 
     if (m === "GET" && url.pathname === "/scenarios") {
