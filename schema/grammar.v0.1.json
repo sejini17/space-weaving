@@ -1,0 +1,25 @@
+{
+  "grammar_version": "0.1",
+  "description": "시나리오가 사용할 수 있는 상태 변수, 효과, 에셋 태그의 허용 목록. 정적 검사기(#3)가 시나리오를 이 목록과 대조한다.",
+  "state_vars": {
+    "heart_days_left": { "type": "int", "min": 0, "max": 40, "init": 40, "scope": "shared" },
+    "heart_output": { "type": "int", "min": 0, "max": 100, "init": 0, "scope": "shared" },
+    "forest_health": { "type": "int", "min": 0, "max": 100, "init": 100, "scope": "shared" },
+    "crystal_owner": { "type": "enum", "values": ["none", "village", "vex"], "init": "none", "scope": "shared" },
+    "planet_owner": { "type": "enum", "values": ["village", "company"], "init": "village", "scope": "shared" },
+    "ending_route": { "type": "enum", "values": ["none", "A", "B", "C", "D", "A_bad"], "init": "none", "scope": "shared" },
+    "elder_secret_public": { "type": "bool", "init": false, "scope": "shared" }
+  },
+  "per_player": {
+    "trust": { "type": "int", "min": -100, "max": 100, "init": 0, "key": "npc_id" },
+    "clues": { "type": "set", "key": "clue_id" }
+  },
+  "effects": ["set", "add", "npc_status", "trust"],
+  "conditions": ["trust", "clue", "var"],
+  "npc_statuses": ["alive", "left_village", "fled", "dead"],
+  "var_ops": ["eq", "ne", "gte", "lte"],
+  "asset_tags": {
+    "locations": ["scifi_village", "scifi_reactor_room", "alien_forest"],
+    "characters": ["elder_male", "engineer_female", "botanist_female", "smuggler_male", "child_female"]
+  }
+}

@@ -1,0 +1,495 @@
+{
+  "scenario_id": "rael-heart-01",
+  "grammar_version": "0.1",
+  "premise": "개척 마을의 원자로가 40일 뒤 멈추는데, 마을을 살릴 에너지원은 숲을 파괴해야 얻을 수 있다.",
+  "locations": [
+    {
+      "id": "lighthouse_village",
+      "name": "등대마을",
+      "asset_tag": "scifi_village"
+    },
+    {
+      "id": "heart_room",
+      "name": "심장실",
+      "asset_tag": "scifi_reactor_room"
+    },
+    {
+      "id": "breath_forest",
+      "name": "숨결나무 숲",
+      "asset_tag": "alien_forest"
+    }
+  ],
+  "npcs": [
+    {
+      "id": "doyun",
+      "name": "한도윤",
+      "age": 71,
+      "role": "촌장, 나래호 1세대 생존자",
+      "location": "lighthouse_village",
+      "personality": [
+        "온화함",
+        "신중함",
+        "결정을 미루는 버릇"
+      ],
+      "goals": [
+        "아무도 잃지 않고 마을을 지키기"
+      ],
+      "fears": [
+        "추락 때처럼 사람들을 다시 잃는 것"
+      ],
+      "secret": {
+        "text": "32년 전 모회사의 구조 계약을 피하려고 구조 신호기를 일부러 껐다.",
+        "revealed_by": {
+          "clue": "ship_log"
+        }
+      },
+      "supports_routes": [],
+      "opposes_routes": [
+        "C",
+        "D"
+      ],
+      "initial_trust": 0,
+      "asset_tag": "elder_male",
+      "intro_text": "npc.doyun.intro"
+    },
+    {
+      "id": "maru",
+      "name": "마루",
+      "age": 34,
+      "role": "원자로 기술자",
+      "location": "heart_room",
+      "personality": [
+        "유능함",
+        "다급함",
+        "숫자로 말하는 사람"
+      ],
+      "goals": [
+        "결정을 캐서 심장을 되살리기"
+      ],
+      "fears": [
+        "아버지처럼 원자로 앞에서 실패하는 것"
+      ],
+      "secret": {
+        "text": "심장의 남은 수명을 마을에 실제보다 길게(60일) 말해 왔다.",
+        "revealed_by": {
+          "clue": "heart_log"
+        }
+      },
+      "supports_routes": [
+        "A"
+      ],
+      "opposes_routes": [
+        "B"
+      ],
+      "initial_trust": 0,
+      "asset_tag": "engineer_female",
+      "intro_text": "npc.maru.intro"
+    },
+    {
+      "id": "sea",
+      "name": "세아",
+      "age": 26,
+      "role": "숲 채집꾼, 독학 생물학자",
+      "location": "breath_forest",
+      "personality": [
+        "고집 셈",
+        "다정함",
+        "사람보다 숲이 편함"
+      ],
+      "goals": [
+        "숲과 벨을 지키고 공존 방법 찾기"
+      ],
+      "fears": [
+        "마을에서 추방되어 혼자 남는 것"
+      ],
+      "secret": {
+        "text": "벨이 스스로 떨어뜨리는 결정이 있다는 걸 알지만 그 양이 적다.",
+        "revealed_by": {
+          "clue": "forest_song"
+        }
+      },
+      "supports_routes": [
+        "B"
+      ],
+      "opposes_routes": [
+        "A"
+      ],
+      "initial_trust": 0,
+      "asset_tag": "botanist_female",
+      "intro_text": "npc.sea.intro"
+    },
+    {
+      "id": "vex",
+      "name": "벡스",
+      "age": null,
+      "role": "궤도에 작은 배를 둔 밀수업자",
+      "location": "lighthouse_village",
+      "personality": [
+        "유쾌함",
+        "계산적",
+        "약속은 지키는 편"
+      ],
+      "goals": [
+        "결정을 사서 빚을 갚기"
+      ],
+      "fears": [
+        "모회사의 추심자에게 잡히는 것"
+      ],
+      "secret": {
+        "text": "그의 배에는 마을 사람의 절반만 탈 수 있다.",
+        "revealed_by": {
+          "trust_gte": 40
+        }
+      },
+      "supports_routes": [
+        "C"
+      ],
+      "opposes_routes": [
+        "D"
+      ],
+      "initial_trust": 0,
+      "asset_tag": "smuggler_male",
+      "intro_text": "npc.vex.intro"
+    },
+    {
+      "id": "lumi",
+      "name": "루미",
+      "age": 10,
+      "role": "촌장의 손녀",
+      "location": "lighthouse_village",
+      "personality": [
+        "호기심 많음",
+        "대담함",
+        "어른의 거짓말을 잘 알아챔"
+      ],
+      "goals": [
+        "숲에서 만난 아기 벨 '토루'를 지키기"
+      ],
+      "fears": [
+        "정전이 오는 밤의 어둠"
+      ],
+      "secret": {
+        "text": "숨결나무의 노래를 알아듣는다.",
+        "revealed_by": {
+          "trust_gte": 30
+        }
+      },
+      "supports_routes": [
+        "D"
+      ],
+      "opposes_routes": [
+        "A"
+      ],
+      "initial_trust": 10,
+      "asset_tag": "child_female",
+      "intro_text": "npc.lumi.intro"
+    }
+  ],
+  "conflict": {
+    "question": "마을이 겨울을 넘기려면 숲을 베어야 하는가",
+    "clock": {
+      "var": "heart_days_left",
+      "start": 40
+    },
+    "hidden_axis": "촌장이 32년 전 구조 신호기를 일부러 꺼 둔 이유",
+    "meeting": {
+      "day": 30,
+      "tie_break_npc": "doyun"
+    }
+  },
+  "clues": [
+    {
+      "id": "heart_log",
+      "location": "heart_room",
+      "text_id": "clue.heart_log"
+    },
+    {
+      "id": "ship_log",
+      "location": "lighthouse_village",
+      "requires": [
+        {
+          "kind": "trust",
+          "npc": "doyun",
+          "gte": 10
+        }
+      ],
+      "text_id": "clue.ship_log"
+    },
+    {
+      "id": "forest_song",
+      "location": "breath_forest",
+      "requires": [
+        {
+          "kind": "trust",
+          "npc": "lumi",
+          "gte": 20
+        }
+      ],
+      "text_id": "clue.forest_song"
+    }
+  ],
+  "routes": [
+    {
+      "id": "A",
+      "name": "채굴 강행",
+      "requires": [
+        {
+          "kind": "trust",
+          "npc": "maru",
+          "gte": 30
+        }
+      ],
+      "effects": [
+        {
+          "kind": "set",
+          "var": "ending_route",
+          "value": "A"
+        },
+        {
+          "kind": "set",
+          "var": "heart_output",
+          "value": 100
+        },
+        {
+          "kind": "set",
+          "var": "forest_health",
+          "value": 50
+        },
+        {
+          "kind": "set",
+          "var": "crystal_owner",
+          "value": "village"
+        },
+        {
+          "kind": "npc_status",
+          "npc": "sea",
+          "status": "left_village"
+        },
+        {
+          "kind": "trust",
+          "npc": "maru",
+          "delta": 30
+        },
+        {
+          "kind": "trust",
+          "npc": "lumi",
+          "delta": -20
+        }
+      ],
+      "epilogue_text_id": "epi.route_a"
+    },
+    {
+      "id": "B",
+      "name": "숲과 공존",
+      "requires": [
+        {
+          "kind": "clue",
+          "id": "forest_song"
+        },
+        {
+          "kind": "trust",
+          "npc": "maru",
+          "gte": 15
+        },
+        {
+          "kind": "trust",
+          "npc": "sea",
+          "gte": 20
+        }
+      ],
+      "effects": [
+        {
+          "kind": "set",
+          "var": "ending_route",
+          "value": "B"
+        },
+        {
+          "kind": "set",
+          "var": "heart_output",
+          "value": 50
+        },
+        {
+          "kind": "set",
+          "var": "forest_health",
+          "value": 100
+        },
+        {
+          "kind": "set",
+          "var": "crystal_owner",
+          "value": "none"
+        },
+        {
+          "kind": "npc_status",
+          "npc": "vex",
+          "status": "left_village"
+        },
+        {
+          "kind": "trust",
+          "npc": "maru",
+          "delta": 10
+        },
+        {
+          "kind": "trust",
+          "npc": "sea",
+          "delta": 20
+        }
+      ],
+      "epilogue_text_id": "epi.route_b"
+    },
+    {
+      "id": "C",
+      "name": "벡스와 거래",
+      "requires": [
+        {
+          "kind": "trust",
+          "npc": "vex",
+          "gte": 30
+        }
+      ],
+      "effects": [
+        {
+          "kind": "set",
+          "var": "ending_route",
+          "value": "C"
+        },
+        {
+          "kind": "set",
+          "var": "heart_output",
+          "value": 30
+        },
+        {
+          "kind": "set",
+          "var": "forest_health",
+          "value": 70
+        },
+        {
+          "kind": "set",
+          "var": "crystal_owner",
+          "value": "vex"
+        },
+        {
+          "kind": "npc_status",
+          "npc": "sea",
+          "status": "left_village"
+        },
+        {
+          "kind": "npc_status",
+          "npc": "lumi",
+          "status": "left_village"
+        },
+        {
+          "kind": "trust",
+          "npc": "vex",
+          "delta": 20
+        },
+        {
+          "kind": "trust",
+          "npc": "doyun",
+          "delta": -30
+        }
+      ],
+      "epilogue_text_id": "epi.route_c"
+    },
+    {
+      "id": "D",
+      "name": "구조 요청",
+      "requires": [
+        {
+          "kind": "clue",
+          "id": "heart_log"
+        },
+        {
+          "kind": "clue",
+          "id": "ship_log"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "set",
+          "var": "ending_route",
+          "value": "D"
+        },
+        {
+          "kind": "set",
+          "var": "elder_secret_public",
+          "value": true
+        },
+        {
+          "kind": "set",
+          "var": "heart_output",
+          "value": 100
+        },
+        {
+          "kind": "set",
+          "var": "forest_health",
+          "value": 100
+        },
+        {
+          "kind": "set",
+          "var": "planet_owner",
+          "value": "company"
+        },
+        {
+          "kind": "npc_status",
+          "npc": "vex",
+          "status": "fled"
+        },
+        {
+          "kind": "trust",
+          "npc": "doyun",
+          "delta": -40
+        },
+        {
+          "kind": "trust",
+          "npc": "lumi",
+          "delta": 10
+        }
+      ],
+      "epilogue_text_id": "epi.route_d"
+    },
+    {
+      "id": "A_bad",
+      "name": "아무도 설득하지 못함",
+      "fallback": true,
+      "requires": [],
+      "effects": [
+        {
+          "kind": "set",
+          "var": "ending_route",
+          "value": "A_bad"
+        },
+        {
+          "kind": "set",
+          "var": "heart_output",
+          "value": 100
+        },
+        {
+          "kind": "set",
+          "var": "forest_health",
+          "value": 20
+        },
+        {
+          "kind": "set",
+          "var": "crystal_owner",
+          "value": "village"
+        },
+        {
+          "kind": "npc_status",
+          "npc": "sea",
+          "status": "left_village"
+        },
+        {
+          "kind": "trust",
+          "npc": "maru",
+          "delta": -10
+        },
+        {
+          "kind": "trust",
+          "npc": "lumi",
+          "delta": -30
+        }
+      ],
+      "epilogue_text_id": "epi.route_a_bad"
+    }
+  ]
+}
