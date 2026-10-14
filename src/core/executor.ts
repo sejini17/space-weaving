@@ -219,3 +219,17 @@ export function castVote(s: Scenario, st: GameState, pid: string, routeId: strin
   if (!r || r.fallback) throw new Error(`고를 수 없는 선택: ${routeId}`);
   (st.votes ??= {})[pid] = routeId;
 }
+
+/**
+ * 행동 하나가 하루를 쓴다. 시계 변수가 0이 되면 시간 초과로 회의가 자동으로 열린다(저장된 투표가 없으면 대체 결말).
+ * 시간 초과가 아니면 null.
+ */
+export function spendDay(s: Scenario, g: Grammar, st: GameState): MeetingResult | null {
+  if (st.route) return null;
+  const v = s.conflict.clock.var;
+  const def = g.state_vars[v];
+  if (!def || def.type !== "int") return null;
+  st.shared[v] = clamp(Number(st.shared[v]) - 1, def.min, def.max);
+  if (Number(st.shared[v]) > def.min) return null;
+  return resolveMeeting(s, g, st, st.votes ?? {});
+}
