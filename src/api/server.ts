@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { addTrust, collectClue, createState, endTalk, resolveMeeting, startTalk, TalkLockedError } from "../core/executor.ts";
+import { addTrust, collectClue, createState, endTalk, introFor, resolveMeeting, startTalk, TalkLockedError } from "../core/executor.ts";
 import type { GameState, Grammar, Scenario } from "../core/types.ts";
 import { loadGrammar } from "../core/validate.ts";
 import type { Pool } from "../db/pool.ts";
@@ -223,7 +223,7 @@ async function applyEvent(pool: Pool, g: Grammar, sessionId: string, ev: any) {
         case "talk": {
           const r = startTalk(s, g, st, String(ev.player), String(ev.npc), Date.now());
           const npc = s.npcs.find((n) => n.id === r.npc)!;
-          result = { npc: r.npc, name: npc.name, intro: row.texts[npc.intro_text] ?? null, secret: r.secret, gained: r.gained, trust: r.trust };
+          result = { npc: r.npc, name: npc.name, intro: introFor(row.texts, npc.intro_text, r.trust), secret: r.secret, gained: r.gained, trust: r.trust };
           break;
         }
         case "talk_end":

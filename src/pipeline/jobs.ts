@@ -83,11 +83,21 @@ export async function markValidating(pool: Pool, job: Job, draft: object): Promi
   return r.rowCount === 1;
 }
 
+/** 오류 메시지에 따른 단계 재시도 한도. */
+export const retryLimit = (message: string) => (isRateLimitError(message) ? MAX_RATE_LIMIT_ATTEMPTS : MAX_ATTEMPTS);
+
+export async function recordUsage(pool: Pool, jobId: number, stage: string, u: { model: string; input_tokens: number | null; output_tokens: number | null; ms: number; ok: boolean }) {
+  await pool.query(
+    "insert into generation_usage (job_id, stage, model, input_tokens, output_tokens, ms, ok) values ($1, $2, $3, $4, $5, $6, $7)",
+    [jobId, stage, u.model, u.input_tokens, u.output_tokens, u.ms, u.ok],
+  );
+}
+
 /** 일시 오류. 지수 백오프로 다시 시도하고, 한도를 넘으면 FAILED. */
 export async function scheduleRetry(pool: Pool, job: Job, code: string, message: string): Promise<"RETRY_WAIT" | "FAILED"> {
   const attempts = job.stage_attempts + 1;
   const rateLimited = isRateLimitError(message);
-  const failed = attempts >= (rateLimited ? MAX_RATE_LIMIT_ATTEMPTS : MAX_ATTEMPTS);
+  const failed = attempts >= retryLimit(message);
   await pool.query(
     `update generation_job set status = $2, stage_attempts = $3, error_code = $4, error_message = $5,
        available_at = now() + make_interval(secs => $6), updated_at = now()

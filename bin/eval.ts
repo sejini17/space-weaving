@@ -36,4 +36,22 @@ const mean = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length :
 console.log("\n[eval] 결과");
 for (const j of jobs.rows) console.log(`  ${j.status}: ${j.c}`);
 console.log(`  총 소요: ${Math.round((Date.now() - t0) / 1000)}초, 심사 평균: ${mean === null ? "n/a" : mean.toFixed(2)} (${scores.length}건)`);
+const u = await pool.query(
+  `select count(*)::int calls, count(*) filter (where not ok)::int failed, coalesce(sum(input_tokens), 0)::bigint tin, coalesce(sum(output_tokens), 0)::bigint tout,
+          coalesce(avg(ms), 0)::int avg_ms, coalesce(max(ms), 0)::int max_ms
+   from generation_usage where job_id = any($1)`,
+  [ids],
+);
+const x = u.rows[0];
+const priceIn = Number(process.env.WEAVING_PRICE_IN ?? NaN), priceOut = Number(process.env.WEAVING_PRICE_OUT ?? NaN);
+const cost = Number.isFinite(priceIn) && Number.isFinite(priceOut) ? ((Number(x.tin) * priceIn + Number(x.tout) * priceOut) / 1e6).toFixed(4) : null;
+console.log(`  모델 호출: ${x.calls}회 (실패 ${x.failed}), 토큰 입력 ${x.tin} / 출력 ${x.tout}, 지연 평균 ${x.avg_ms}ms / 최대 ${x.max_ms}ms${cost ? `, 비용 약 $${cost}` : " (WEAVING_PRICE_IN/OUT=백만 토큰당 달러 를 주면 비용도 계산)"}`);
+const h = await pool.query(
+  `select count(*) filter (where human_decision is not null)::int decided,
+          count(*) filter (where human_decision is not null and coalesce((review->>'passed')::boolean, false) = (human_decision = 'approve'))::int agree
+   from scenario_version where job_id = any($1)`,
+  [ids],
+);
+const { decided, agree } = h.rows[0];
+console.log(`  사람 검토: ${decided}건 결정, AI 심사와 일치 ${agree}건${decided ? ` (${Math.round((agree / decided) * 100)}%)` : " — /review 화면에서 점수를 매기면 일치율이 나온다"}`);
 await pool.end();

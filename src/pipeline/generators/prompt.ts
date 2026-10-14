@@ -21,6 +21,7 @@ supports_routes/opposes_routes에는 다음 단계에서 만들 루트 id를 쓴
 conflict_clarity: 갈등이 한 문장으로 설명되는가. stakes: 모든 답에 대가가 있고 완전한 승리가 없는가. npc_depth: NPC의 동기와 비밀이 이해되는가.
 epilogue: 후일담에 여운이 있고 확정된 상태와 모순이 없는가. novelty: 이미 게시된 시나리오와 다른가(아래 목록과 비교).`,
   texts: `확정된 구조를 보고 본문을 쓴다. 출력 키: texts (id → 문자열). 모든 NPC intro_text, 단서 text_id, 루트 epilogue_text_id에 대해 본문을 쓴다.
+NPC 소개에는 신뢰도에 따른 변형도 쓴다: intro_text id 뒤에 ".warm"(신뢰도 25 이상, 한결 편한 말투)과 ".close"(신뢰도 50 이상, 속내를 비치는 말투)를 붙인 id로 각각 한 문장 이상.
 후일담은 해당 루트의 effects와 모순되면 안 되고, 감정적 여운이 있어야 한다.`,
 };
 

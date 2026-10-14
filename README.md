@@ -100,4 +100,12 @@ Node 22.18 이상의 타입 제거 실행을 쓰므로 빌드 단계가 없다.
 - `src/api/` HTTP API
 - `db/migrations/` SQL 마이그레이션
 
+- `docs/eval-report.md` 일괄 평가 결과
+
+## 생성 품질 관리
+
+- 모델 호출마다 토큰·지연을 `generation_usage` 테이블에 남긴다. `npm run eval`이 호출 수, 토큰, 지연, (`WEAVING_PRICE_IN`/`WEAVING_PRICE_OUT`=백만 토큰당 달러를 주면) 비용, 사람 검토와의 일치율을 함께 출력한다.
+- 본문(texts) 단계가 재시도 한도까지 실패하면 사람이 써 둔 기본 문구(`src/pipeline/fallback.ts`)로 채우고 반드시 사람 검토(`/review`)로 보낸다.
+- NPC 소개 본문은 신뢰도 25 이상이면 `<intro_text>.warm`, 50 이상이면 `<intro_text>.close` 변형이 나온다(없으면 기본 문구).
+
 로드맵은 이슈 목록을 본다.

@@ -141,6 +141,28 @@ test("API: 시드 등록 → 생성 → 시나리오 조회 → 세션 플레이
   }
 });
 
+test("본문 단계가 계속 실패하면 기본 문구로 채워 사람 검토로 보낸다", { skip }, async () => {
+  const { jobId } = await enqueueSeed(pool, { theme: "texts down" }, grammar.grammar_version);
+  const flaky = { name: "flaky", stage: async (n: string, c: any) => { if (n === "texts") throw new Error("chat/completions 503: busy"); return mockGenerator.stage(n as any, c); } };
+  const results = await drain(deps(flaky as any), 60);
+  assert.equal(results.at(-1), "READY");
+  const j = await job(jobId);
+  assert.equal(j.status, "READY");
+  const v = await versionOf(jobId);
+  assert.equal(v.review.fallback_texts, true);
+  assert.ok(Object.keys(v.texts).length > 0);
+});
+
+test("모델 호출의 토큰과 지연이 기록된다", { skip }, async () => {
+  const { jobId } = await enqueueSeed(pool, { theme: "usage log" }, grammar.grammar_version);
+  const counted = { name: "counted", stage: async (n: string, c: any) => { c.onUsage?.({ model: "m", input_tokens: 10, output_tokens: 5, ms: 7, ok: true }); return mockGenerator.stage(n as any, c); } };
+  await drain(deps(counted as any));
+  const r = await pool.query("select count(*)::int c, sum(input_tokens)::int i, array_agg(distinct stage) st from generation_usage where job_id = $1", [jobId]);
+  assert.ok(r.rows[0].c >= 4);
+  assert.equal(r.rows[0].i, r.rows[0].c * 10);
+  assert.ok(r.rows[0].st.includes("texts"));
+});
+
 test("API: 두 플레이어의 NPC 대화 잠금과 재접속 후 상태 유지", { skip }, async () => {
   await withApi(undefined, async (call) => {
     const seeded = await call("POST", "/seeds", { theme: "talk lock" });
