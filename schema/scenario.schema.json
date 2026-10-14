@@ -1,0 +1,505 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://space-weaving.local/schema/scenario.schema.json",
+  "title": "Scenario data pack v0.1",
+  "description": "AI가 생성하고 서버가 실행하는 시나리오 데이터 팩. 상태 변수와 효과 이름이 grammar 목록에 있는지는 정적 검사기가 확인한다.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "scenario_id",
+    "grammar_version",
+    "premise",
+    "locations",
+    "npcs",
+    "conflict",
+    "clues",
+    "routes"
+  ],
+  "properties": {
+    "scenario_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*$"
+    },
+    "grammar_version": {
+      "type": "string"
+    },
+    "premise": {
+      "type": "string",
+      "minLength": 1
+    },
+    "locations": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/location"
+      }
+    },
+    "npcs": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 5,
+      "items": {
+        "$ref": "#/$defs/npc"
+      }
+    },
+    "conflict": {
+      "$ref": "#/$defs/conflict"
+    },
+    "clues": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/clue"
+      }
+    },
+    "routes": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 5,
+      "items": {
+        "$ref": "#/$defs/route"
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_]*$"
+    },
+    "text_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_.]*$"
+    },
+    "location": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "asset_tag"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "asset_tag": {
+          "type": "string"
+        }
+      }
+    },
+    "npc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "role",
+        "location",
+        "personality",
+        "goals",
+        "fears",
+        "secret",
+        "supports_routes",
+        "opposes_routes",
+        "asset_tag",
+        "intro_text"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "age": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "role": {
+          "type": "string"
+        },
+        "location": {
+          "$ref": "#/$defs/id"
+        },
+        "personality": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "goals": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "fears": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "secret": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "revealed_by"
+          ],
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "revealed_by": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "clue"
+                  ],
+                  "properties": {
+                    "clue": {
+                      "$ref": "#/$defs/id"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "trust_gte"
+                  ],
+                  "properties": {
+                    "trust_gte": {
+                      "type": "integer",
+                      "minimum": -100,
+                      "maximum": 100
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "supports_routes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/route_id"
+          }
+        },
+        "opposes_routes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/route_id"
+          }
+        },
+        "initial_trust": {
+          "type": "integer",
+          "minimum": -100,
+          "maximum": 100,
+          "default": 0
+        },
+        "asset_tag": {
+          "type": "string"
+        },
+        "intro_text": {
+          "$ref": "#/$defs/text_id"
+        }
+      }
+    },
+    "conflict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "question",
+        "clock",
+        "hidden_axis",
+        "meeting"
+      ],
+      "properties": {
+        "question": {
+          "type": "string",
+          "minLength": 1
+        },
+        "clock": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "var",
+            "start"
+          ],
+          "properties": {
+            "var": {
+              "$ref": "#/$defs/id"
+            },
+            "start": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "hidden_axis": {
+          "type": "string"
+        },
+        "meeting": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "day",
+            "tie_break_npc"
+          ],
+          "properties": {
+            "day": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "tie_break_npc": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        }
+      }
+    },
+    "clue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "location",
+        "text_id"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "location": {
+          "$ref": "#/$defs/id"
+        },
+        "requires": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/condition"
+          }
+        },
+        "text_id": {
+          "$ref": "#/$defs/text_id"
+        }
+      }
+    },
+    "condition": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "npc",
+            "gte"
+          ],
+          "properties": {
+            "kind": {
+              "const": "trust"
+            },
+            "npc": {
+              "$ref": "#/$defs/id"
+            },
+            "gte": {
+              "type": "integer",
+              "minimum": -100,
+              "maximum": 100
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id"
+          ],
+          "properties": {
+            "kind": {
+              "const": "clue"
+            },
+            "id": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name",
+            "op",
+            "value"
+          ],
+          "properties": {
+            "kind": {
+              "const": "var"
+            },
+            "name": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "enum": [
+                "eq",
+                "ne",
+                "gte",
+                "lte"
+              ]
+            },
+            "value": {
+              "type": [
+                "integer",
+                "string",
+                "boolean"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "effect": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "var",
+            "value"
+          ],
+          "properties": {
+            "kind": {
+              "const": "set"
+            },
+            "var": {
+              "$ref": "#/$defs/id"
+            },
+            "value": {
+              "type": [
+                "integer",
+                "string",
+                "boolean"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "var",
+            "delta"
+          ],
+          "properties": {
+            "kind": {
+              "const": "add"
+            },
+            "var": {
+              "$ref": "#/$defs/id"
+            },
+            "delta": {
+              "type": "integer"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "npc",
+            "status"
+          ],
+          "properties": {
+            "kind": {
+              "const": "npc_status"
+            },
+            "npc": {
+              "$ref": "#/$defs/id"
+            },
+            "status": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "npc",
+            "delta"
+          ],
+          "properties": {
+            "kind": {
+              "const": "trust"
+            },
+            "npc": {
+              "$ref": "#/$defs/id"
+            },
+            "delta": {
+              "type": "integer"
+            }
+          }
+        }
+      ]
+    },
+    "route": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "requires",
+        "effects",
+        "epilogue_text_id"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/route_id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "fallback": {
+          "type": "boolean",
+          "default": false
+        },
+        "requires": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/condition"
+          }
+        },
+        "effects": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/effect"
+          }
+        },
+        "epilogue_text_id": {
+          "$ref": "#/$defs/text_id"
+        }
+      }
+    },
+    "route_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_]*$"
+    }
+  }
+}
