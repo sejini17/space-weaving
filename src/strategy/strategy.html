@@ -17,6 +17,7 @@
   .ap i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); margin-right: 3px; transition: transform .2s, opacity .2s; } .ap i.off { opacity: .2; transform: scale(.6); }
 </style></head>
 <body><script src="/strategy/common.js"></script>
+<script>(() => { const v = Number(new URLSearchParams(location.search).get("seed")); window.__seed = v > 0 ? Math.floor(v) : undefined; })();</script>
 <main id="app"><p class="muted">불러오는 중…</p></main>
 <script>
 const $app = document.getElementById("app");
@@ -98,7 +99,8 @@ const Scene = (() => {
 /* ---------- 게임 상태/렌더 ---------- */
 let game = null, lines = [], error = "", busy = false;
 const shown = { food: 0, energy: 0, ore: 0, pop: 0 };
-async function start() { game = await post("/strategy/games", { scenario_id: "ice-outpost" }); shown.food = game.state.res.food; shown.energy = game.state.res.energy; shown.ore = game.state.res.ore; shown.pop = game.state.pop; lines = [game.scenario.premise]; history.replaceState(null, "", "#" + game.id); enter(); }
+const takeSeed = () => { const s = window.__seed; window.__seed = undefined; return s; };
+async function start() { game = await post("/strategy/games", { scenario_id: "ice-outpost", seed: takeSeed() }); shown.food = game.state.res.food; shown.energy = game.state.res.energy; shown.ore = game.state.res.ore; shown.pop = game.state.pop; lines = [game.scenario.premise]; history.replaceState(null, "", "#" + game.id); enter(); }
 function enter() { Snd.music("ice"); Scene.sync(game.state, game.scenario); Scene.setProgress((game.state.turn - 1) / game.scenario.turns); render(); }
 
 async function act(body) {
@@ -132,7 +134,7 @@ async function playTurn(before, r) {
 
 function render() {
   const { state: st, scenario: s, derived: d } = game; const out = [];
-  out.push(el("div", { class: "row" }, el("h1", {}, s.title), el("span", { class: "muted" }, "· ", el("a", { href: "/strategy" }, "← 행성 선택"), " · ", el("a", { href: "#", onclick: (e) => { e.preventDefault(); if (!busy) start(); } }, "새 게임 (새 시드)"))));
+  out.push(el("div", { class: "row" }, el("h1", {}, s.title), el("span", { class: "muted" }, "· ", el("a", { href: "/" }, "← 은하 지도"), " · ", el("a", { href: "#", onclick: (e) => { e.preventDefault(); if (!busy) start(); } }, "새 게임 (새 시드)"))));
   out.push(el("p", { class: "muted" }, s.premise));
   out.push(el("div", { class: "panel" },
     el("div", { class: "row" }, el("b", {}, `턴 ${Math.min(st.turn, s.turns)} / ${s.turns}`), el("span", { class: "ap" }, ...Array.from({ length: s.ap_per_turn }, (_, i) => el("i", { class: i < st.ap ? "" : "off" })))),

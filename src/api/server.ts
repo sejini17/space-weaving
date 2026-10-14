@@ -41,7 +41,7 @@ const hubPage = readFileSync(new URL("./hub.html", import.meta.url), "utf8");
 const fxScript = readFileSync(new URL("./fx.js", import.meta.url), "utf8");
 const planetCatalog: PlanetDef[] = JSON.parse(readFileSync(new URL("../../planets/planets.json", import.meta.url), "utf8"));
 
-interface PlanetDef { id: string; name: string; mode: "rpg" | "strategy"; scenario_id: string; [k: string]: unknown }
+interface PlanetDef { id: string; name: string; mode: "rpg" | "colony" | "arena" | "expedition"; scenario_id: string; [k: string]: unknown }
 
 const send = (res: ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
@@ -67,6 +67,10 @@ export function createApi(pool: Pool, grammar: Grammar = loadGrammar(), opts: { 
     const parts = url.pathname.split("/").filter(Boolean);
     const m = req.method ?? "GET";
 
+    if (m === "GET" && url.pathname === "/strategy") {
+      res.writeHead(302, { location: "/" });
+      return void res.end();
+    }
     if (parts[0] === "strategy") {
       const r = await strategyRoute(pool, strategyScenarios, m, url.pathname, () => readBody(req));
       if (r) {
@@ -139,9 +143,9 @@ export function createApi(pool: Pool, grammar: Grammar = loadGrammar(), opts: { 
       const pub = await pool.query("select distinct scenario_id from scenario_version where status = 'PUBLISHED'");
       const ids: string[] = pub.rows.map((r: any) => r.scenario_id);
       const out = planetCatalog.map((p) => {
-        if (p.mode === "strategy") {
+        if (p.mode !== "rpg") {
           const sc = strategyScenarios[p.scenario_id] as any;
-          return { ...p, available: !!sc, variants: sc ? 1 + (sc.variants?.length ?? 0) : 0, scenario_ids: sc ? [p.scenario_id] : [] };
+          return { ...p, available: !!sc, variants: sc ? (sc.variants?.length || 1) : 0, scenario_ids: sc ? [p.scenario_id] : [] };
         }
         const mine = ids.filter((id) => id === p.scenario_id || new RegExp(`^${p.scenario_id}-s\\d+$`).test(id))
           .sort((a, b) => (a === p.scenario_id ? -1 : b === p.scenario_id ? 1 : a.localeCompare(b, "en", { numeric: true })));

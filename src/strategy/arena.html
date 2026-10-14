@@ -8,7 +8,8 @@
   .hint { color: #c9a08a; font-size: 13px; }
 </style></head>
 <body><script src="/strategy/common.js"></script>
-<main><div class="row"><h1 id="title">🔥 분화구 아레나</h1><span class="muted"><a href="/strategy">← 행성 선택</a></span></div><p class="muted" id="blurb"></p>
+<script>(() => { const v = Number(new URLSearchParams(location.search).get("seed")); window.__seed = v > 0 ? Math.floor(v) : undefined; })();</script>
+<main><div class="row"><h1 id="title">🔥 분화구 아레나</h1><span class="muted"><a href="/">← 은하 지도</a></span></div><p class="muted" id="blurb"></p>
 <div class="wrap"><canvas id="cv" width="900" height="560"></canvas><div class="ov" id="ov"><p class="muted">불러오는 중…</p></div></div>
 <p class="hint">이동 WASD/방향키 · 조준 마우스 · 발사 클릭(누르고 있기) · 대시 Space/Shift (무적) · 모바일: 화면을 드래그해 이동, 자동 사격</p></main>
 <script>
@@ -27,8 +28,9 @@ const UPG = [
 const TYPES = { swarmer: { hp: 1, sp: 120, r: 9, dmg: 1, score: 10 }, brute: { hp: 7, sp: 52, r: 18, dmg: 2, score: 40 }, spitter: { hp: 3, sp: 62, r: 11, dmg: 1, score: 25 }, boss: { hp: 90, sp: 42, r: 34, dmg: 2, score: 600 } };
 
 function overlay(...kids) { ov.replaceChildren(...kids); ov.style.display = "flex"; } const hideOv = () => (ov.style.display = "none");
+const takeSeed = () => { const s = window.__seed; window.__seed = undefined; return s; };
 async function init() {
-  game = await post("/strategy/games", { scenario_id: "ember-arena" }); cfg = game.scenario; V = cfg.variants[game.state.variant]; R = mulberry(game.state.seed);
+  game = await post("/strategy/games", { scenario_id: "ember-arena", seed: takeSeed() }); cfg = game.scenario; V = cfg.variants[game.state.variant]; R = mulberry(game.state.seed);
   document.getElementById("title").textContent = `🔥 ${cfg.title.split("—").pop().trim()} · ${V.label}`; document.getElementById("blurb").textContent = `${cfg.premise} ${V.blurb}`;
   cracks = Array.from({ length: 26 }, () => { const pts = [[R() * W, R() * H]]; for (let i = 0; i < 5; i++) { const l = pts[pts.length - 1]; pts.push([l[0] + (R() - .5) * 110, l[1] + (R() - .5) * 110]); } return pts; });
   Snd.music("ember"); mode = "ready";

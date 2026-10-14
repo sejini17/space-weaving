@@ -371,7 +371,7 @@ test("은하 지도: 행성마다 방식이 정해지고 시드로 같은 행성
   try {
     const planets = (await (await fetch(`${base}/planets`)).json()) as any[];
     assert.ok(planets.length >= 6);
-    assert.ok(planets.some((p) => p.mode === "rpg") && planets.some((p) => p.mode === "strategy"));
+    assert.ok(planets.some((p) => p.mode === "rpg") && planets.some((p) => p.mode === "arena") && planets.some((p) => p.mode === "expedition") && planets.some((p) => p.mode === "colony"));
     for (const p of planets) {
       assert.equal(p.available, true, `${p.id} 사용 불가`);
       assert.ok(p.variants >= 3, `${p.id} 변형이 3개 미만`);

@@ -41,7 +41,7 @@ export async function strategyRoute(
     const body = await readBody();
     const s = scenarios[String(body.scenario_id ?? "")];
     if (!s) return bad(404, "없는 시나리오");
-    const seed = randomInt(1, 2 ** 31 - 1);
+    const seed = Number.isInteger(body.seed) && body.seed > 0 && body.seed < 2 ** 31 ? body.seed : randomInt(1, 2 ** 31 - 1);
     const state = (s.mode ?? "colony") === "colony" ? E.newGame(s, seed)
       : { seed, variant: Math.abs(seed) % ((s as any).variants?.length || 1), status: "playing", result: null };
     const r = await pool.query("insert into strategy_game (scenario_id, state) values ($1, $2) returning id", [s.scenario_id, state]);

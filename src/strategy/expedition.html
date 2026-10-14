@@ -12,7 +12,8 @@
   .vs { font-size: 22px; } .center { text-align: center; } #log p { margin: 3px 0; }
 </style></head>
 <body><script src="/strategy/common.js"></script>
-<main><div class="row"><h1 id="title">🤿 심해 잠수</h1><span class="muted"><a href="/strategy">← 행성 선택</a></span></div><p class="muted" id="blurb"></p>
+<script>(() => { const v = Number(new URLSearchParams(location.search).get("seed")); window.__seed = v > 0 ? Math.floor(v) : undefined; })();</script>
+<main><div class="row"><h1 id="title">🤿 심해 잠수</h1><span class="muted"><a href="/">← 은하 지도</a></span></div><p class="muted" id="blurb"></p>
 <div class="hud" id="hud"></div>
 <div class="stage"><canvas id="cv" width="900" height="300"></canvas></div>
 <div id="ctl" class="panel"></div><div class="panel" id="log"></div></main>
@@ -24,8 +25,9 @@ const log = (t, cls = "") => { logEl.prepend(el("p", { class: cls }, t)); while 
 const o2cost = (extra = 0) => 3 + Math.floor(S.depth / 120) + (V.o2_extra || 0) + extra;
 const ascentCost = () => Math.ceil(S.depth / 40);
 
+const takeSeed = () => { const s = window.__seed; window.__seed = undefined; return s; };
 async function init() {
-  game = await post("/strategy/games", { scenario_id: "tide-expedition" }); cfg = game.scenario; V = cfg.variants[game.state.variant]; R = mulberry(game.state.seed);
+  game = await post("/strategy/games", { scenario_id: "tide-expedition", seed: takeSeed() }); cfg = game.scenario; V = cfg.variants[game.state.variant]; R = mulberry(game.state.seed);
   document.getElementById("title").textContent = `🤿 ${cfg.title.split("—").pop().trim()} · ${V.label}`; document.getElementById("blurb").textContent = `${cfg.premise} ${V.blurb}`;
   S = { depth: 0, o2: cfg.oxygen, hull: cfg.hull, loot: 0, found: [], gear: 0, over: false, turn: 0, bossDone: false, contacts: [] };
   bubbles = Array.from({ length: 40 }, () => ({ x: R() * W, y: R() * H, r: 1 + R() * 3, s: 20 + R() * 40 })); fish = Array.from({ length: 8 }, () => ({ x: R() * W, y: 40 + R() * 220, s: 20 + R() * 30, d: R() < .5 ? 1 : -1 }));
