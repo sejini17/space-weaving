@@ -5,6 +5,17 @@ export type Stage = (typeof STAGES)[number];
 /** 생성 단계 + 완성된 시나리오를 평가하는 심사 단계 */
 export type StageName = Stage | "review";
 export const MAX_ATTEMPTS = 3;
+/** 공급자 과부하·쿼터(429/5xx) 오류용 한도. 무료 API는 이 오류가 잦아 더 오래, 더 많이 기다린다. */
+export const MAX_RATE_LIMIT_ATTEMPTS = 6;
+
+export function isRateLimitError(message: string): boolean {
+  return /\b(429|500|502|503|504)\b/.test(message.slice(0, 80));
+}
+
+/** 재시도 대기 초. 일반 오류는 2^n, 과부하·쿼터 오류는 15*2^(n-1)초(최대 120초). */
+export function retryDelaySecs(attempts: number, rateLimited: boolean): number {
+  return rateLimited ? Math.min(120, 15 * 2 ** (attempts - 1)) : 2 ** attempts;
+}
 
 export interface Job {
   id: number;
@@ -75,12 +86,13 @@ export async function markValidating(pool: Pool, job: Job, draft: object): Promi
 /** 일시 오류. 지수 백오프로 다시 시도하고, 한도를 넘으면 FAILED. */
 export async function scheduleRetry(pool: Pool, job: Job, code: string, message: string): Promise<"RETRY_WAIT" | "FAILED"> {
   const attempts = job.stage_attempts + 1;
-  const failed = attempts >= MAX_ATTEMPTS;
+  const rateLimited = isRateLimitError(message);
+  const failed = attempts >= (rateLimited ? MAX_RATE_LIMIT_ATTEMPTS : MAX_ATTEMPTS);
   await pool.query(
     `update generation_job set status = $2, stage_attempts = $3, error_code = $4, error_message = $5,
        available_at = now() + make_interval(secs => $6), updated_at = now()
      where id = $1 and status in ('GENERATING', 'VALIDATING')`,
-    [job.id, failed ? "FAILED" : "RETRY_WAIT", attempts, code, message.slice(0, 2000), 2 ** attempts],
+    [job.id, failed ? "FAILED" : "RETRY_WAIT", attempts, code, message.slice(0, 2000), retryDelaySecs(attempts, rateLimited)],
   );
   return failed ? "FAILED" : "RETRY_WAIT";
 }
