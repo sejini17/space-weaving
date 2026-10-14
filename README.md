@@ -71,7 +71,9 @@ Docker 없이 실행하려면 PostgreSQL을 직접 띄우고 `DATABASE_URL=postg
 | `POST /scenarios/:id/sessions` | `{players:["p1","p2"]}`로 플레이 세션 생성 |
 | `GET /sessions/:id` | 세션 상태 |
 | `GET /review`, `GET /reviews`, `GET /reviews/:id`, `POST /reviews/:id/decision`, `GET /reviews/stats` | 사람 검토 화면과 API |
-| `POST /sessions/:id/events` | `{type:"trust"\|"clue"\|"meeting", ...}`를 서버가 판정해 적용 |
+| `POST /sessions/:id/events` | `{type:"trust"\|"clue"\|"talk"\|"talk_end"\|"meeting", ...}`를 서버가 판정해 적용 |
+
+`talk`(`{player, npc}`)은 NPC 소개 문구와, 비밀 공개 조건(신뢰도 또는 단서)을 만족했을 때의 비밀을 돌려준다. 한 NPC와는 한 번에 한 플레이어만 대화할 수 있어서 다른 플레이어가 잡고 있으면 409이고, 잠금은 60초 뒤 자동으로 풀리거나 `talk_end`로 푼다. 잠금은 세션 상태에 저장되므로 재접속해도 유지된다.
 
 `trust` 이벤트는 개발용이다. 신뢰도를 올리는 실제 행동(부탁 수행, 대화)은 아직 시나리오 데이터에 없다.
 

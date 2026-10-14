@@ -79,6 +79,8 @@ export interface GameState {
   npcStatus: Record<string, string>;
   players: Record<string, PlayerState>;
   route: string | null;
+  /** NPC별 대화 잠금. 한 NPC와는 한 번에 한 플레이어만 대화한다. until은 만료 시각(ms). */
+  locks?: Record<string, { player: string; until: number }>;
 }
 
 export type ScenarioTexts = Record<string, string>;

@@ -127,3 +127,46 @@ export function resolveMeeting(
   next.route = winner.id;
   return { route: winner, state: next, eligible };
 }
+
+export const TALK_LOCK_MS = 60_000;
+
+export class TalkLockedError extends Error {
+  npc: string;
+  holder: string;
+  constructor(npc: string, holder: string) {
+    super(`${npc}은(는) 다른 플레이어(${holder})와 대화 중이다`);
+    this.npc = npc;
+    this.holder = holder;
+  }
+}
+
+export interface TalkResult {
+  npc: string;
+  /** 비밀이 드러나는 조건(신뢰도 또는 단서)을 만족했을 때만 채워진다. */
+  secret: string | null;
+}
+
+/**
+ * NPC와 대화를 시작한다. 같은 NPC를 다른 플레이어가 잡고 있으면(만료 전) TalkLockedError.
+ * 같은 플레이어가 다시 시작하면 잠금 시간만 갱신된다. 죽거나 떠난 NPC와는 대화할 수 없다.
+ */
+export function startTalk(s: Scenario, st: GameState, pid: string, npcId: string, now: number): TalkResult {
+  const npc = s.npcs.find((n) => n.id === npcId);
+  if (!npc) throw new Error(`unknown npc: ${npcId}`);
+  const p = player(st, pid);
+  if (st.npcStatus[npcId] !== "alive") throw new Error(`${npcId}은(는) 대화할 수 없는 상태다: ${st.npcStatus[npcId]}`);
+  const lock = st.locks?.[npcId];
+  if (lock && lock.player !== pid && lock.until > now) throw new TalkLockedError(npcId, lock.player);
+  (st.locks ??= {})[npcId] = { player: pid, until: now + TALK_LOCK_MS };
+  const by = npc.secret.revealed_by;
+  const open = "clue" in by ? p.clues.includes(by.clue) : (p.trust[npcId] ?? 0) >= by.trust_gte;
+  return { npc: npcId, secret: open ? npc.secret.text : null };
+}
+
+/** 대화를 끝내고 잠금을 푼다. 잠금을 쥔 플레이어만 풀 수 있고, 잠금이 없으면 false. */
+export function endTalk(st: GameState, pid: string, npcId: string): boolean {
+  const lock = st.locks?.[npcId];
+  if (!lock || lock.player !== pid) return false;
+  delete st.locks![npcId];
+  return true;
+}

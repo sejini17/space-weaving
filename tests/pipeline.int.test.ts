@@ -141,6 +141,29 @@ test("API: 시드 등록 → 생성 → 시나리오 조회 → 세션 플레이
   }
 });
 
+test("API: 두 플레이어의 NPC 대화 잠금과 재접속 후 상태 유지", { skip }, async () => {
+  await withApi(undefined, async (call) => {
+    const seeded = await call("POST", "/seeds", { theme: "talk lock" });
+    await drain(deps());
+    const sid = (await call("GET", `/jobs/${seeded.body.job_id}`)).body.scenario_id;
+    const id = (await call("POST", `/scenarios/${sid}/sessions`, { players: ["p1", "p2"] })).body.session_id;
+    const ev = (b: unknown) => call("POST", `/sessions/${id}/events`, b);
+
+    const a = await ev({ type: "talk", player: "p1", npc: "doyun" });
+    assert.equal(a.status, 200);
+    assert.match(a.body.intro, /환영/);
+    assert.equal(a.body.secret, null);
+    // 동시에 같은 NPC에 대화를 걸면 하나만 성공한다
+    const [b, c] = await Promise.all([ev({ type: "talk", player: "p2", npc: "doyun" }), ev({ type: "talk", player: "p2", npc: "maru" })]);
+    assert.equal(b.status, 409);
+    assert.equal(c.status, 200);
+    // 재접속(재조회)해도 잠금이 서버에 남아 있다
+    assert.equal((await call("GET", `/sessions/${id}`)).body.state.locks.doyun.player, "p1");
+    assert.equal((await ev({ type: "talk_end", player: "p1", npc: "doyun" })).body.released, true);
+    assert.equal((await ev({ type: "talk", player: "p2", npc: "doyun" })).status, 200);
+  });
+});
+
 // ---------- 품질 심사와 사람 검토 ----------
 const reviewDeps = (review: Deps["review"], generator = mockGenerator): Deps => ({ ...deps(generator), review });
 const versionOf = async (jobId: number) =>
