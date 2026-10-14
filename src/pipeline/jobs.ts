@@ -2,6 +2,8 @@ import type { Pool } from "../db/pool.ts";
 
 export const STAGES = ["skeleton", "npcs", "routes", "texts"] as const;
 export type Stage = (typeof STAGES)[number];
+/** 생성 단계 + 완성된 시나리오를 평가하는 심사 단계 */
+export type StageName = Stage | "review";
 export const MAX_ATTEMPTS = 3;
 
 export interface Job {
@@ -96,8 +98,16 @@ export async function failValidation(pool: Pool, job: Job, draft: object, report
   return rejected ? "REJECTED" : "QUEUED";
 }
 
-/** 검증을 통과한 시나리오를 새 버전으로 게시한다. */
-export async function publish(pool: Pool, job: Job, scenario: { scenario_id: string }, texts: object, report: object) {
+/** 검증을 통과한 시나리오를 새 버전으로 저장한다. status가 PUBLISHED면 바로 게시, READY면 사람 검토를 기다린다. */
+export async function publish(
+  pool: Pool,
+  job: Job,
+  scenario: { scenario_id: string },
+  texts: object,
+  report: object,
+  review: object | null = null,
+  status: "PUBLISHED" | "READY" = "PUBLISHED",
+) {
   const c = await pool.connect();
   try {
     await c.query("begin");
@@ -108,13 +118,13 @@ export async function publish(pool: Pool, job: Job, scenario: { scenario_id: str
     }
     const v = await c.query("select coalesce(max(version), 0) + 1 as v from scenario_version where scenario_id = $1", [scenario.scenario_id]);
     const ins = await c.query(
-      `insert into scenario_version (scenario_id, version, status, data, texts, validation_report, job_id, published_at)
-       values ($1, $2, 'PUBLISHED', $3, $4, $5, $6, now()) returning id, version`,
-      [scenario.scenario_id, v.rows[0].v, scenario, texts, report, job.id],
+      `insert into scenario_version (scenario_id, version, status, data, texts, validation_report, review, job_id, published_at)
+       values ($1, $2, $7, $3, $4, $5, $8, $6, case when $7 = 'PUBLISHED' then now() end) returning id, version`,
+      [scenario.scenario_id, v.rows[0].v, scenario, texts, report, job.id, status, review],
     );
     await c.query(
-      `update generation_job set status = 'PUBLISHED', result_reference = $2, validation_report = $3, error_code = null, updated_at = now() where id = $1`,
-      [job.id, ins.rows[0].id, report],
+      `update generation_job set status = $4, result_reference = $2, validation_report = $3, error_code = null, updated_at = now() where id = $1`,
+      [job.id, ins.rows[0].id, report, status],
     );
     await c.query("commit");
     return { versionId: Number(ins.rows[0].id), version: Number(ins.rows[0].version) };
@@ -134,4 +144,63 @@ export async function reapStale(pool: Pool, minutes = 10): Promise<number> {
     [minutes],
   );
   return r.rowCount ?? 0;
+}
+
+export type Decision = "approve" | "reject";
+
+/**
+ * 사람 검토 결과를 반영한다. READY인 버전만 결정할 수 있다.
+ * approve면 게시하고, reject면 반려한다. 작업 상태도 함께 바꾼다.
+ */
+export async function decideReview(
+  pool: Pool,
+  versionId: number,
+  decision: Decision,
+  reviewer: string | null,
+  note: string | null,
+): Promise<"not_found" | "not_pending" | { status: "PUBLISHED" | "REJECTED" }> {
+  const c = await pool.connect();
+  try {
+    await c.query("begin");
+    const v = await c.query("select status, job_id from scenario_version where id = $1 for update", [versionId]);
+    if (!v.rows[0]) {
+      await c.query("rollback");
+      return "not_found";
+    }
+    if (v.rows[0].status !== "READY") {
+      await c.query("rollback");
+      return "not_pending";
+    }
+    const status = decision === "approve" ? "PUBLISHED" : "REJECTED";
+    await c.query(
+      `update scenario_version set status = $2, human_decision = $3, human_note = $4, reviewer = $5, decided_at = now(),
+         published_at = case when $2 = 'PUBLISHED' then now() end where id = $1`,
+      [versionId, status, decision, note, reviewer],
+    );
+    await c.query(
+      `update generation_job set status = $2, error_code = $3, updated_at = now() where id = $1`,
+      [v.rows[0].job_id, status, decision === "reject" ? "HUMAN_REJECTED" : null],
+    );
+    await c.query("commit");
+    return { status };
+  } catch (e) {
+    await c.query("rollback");
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+
+/** 최근 게시된 시나리오(새 시나리오와의 유사도 비교용). */
+export async function recentPublished(pool: Pool, limit = 50) {
+  const r = await pool.query(
+    `select distinct on (scenario_id) scenario_id, data->>'premise' as premise, data, texts
+     from scenario_version where status = 'PUBLISHED' order by scenario_id, version desc limit $1`,
+    [limit],
+  );
+  return r.rows.map((row) => ({
+    scenario_id: row.scenario_id as string,
+    premise: row.premise as string,
+    epilogues: (row.data.routes as { epilogue_text_id: string }[]).map((x) => row.texts[x.epilogue_text_id] ?? ""),
+  }));
 }

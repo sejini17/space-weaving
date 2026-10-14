@@ -1,3 +1,4 @@
+import { heuristicReview } from "../../core/review.ts";
 import { rng } from "../../core/simulate.ts";
 import type { Generator } from "./types.ts";
 
@@ -14,6 +15,7 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
  * 시드에 mock_fail_first가 있으면 routes 단계가 처음에 일부러 틀린 결과를 내서 재시도 경로를 시험한다.
  */
 export const mockGenerator: Generator = {
+  name: "mock",
   async stage(name, ctx) {
     const h = fnv(JSON.stringify(ctx.seed));
     const rand = rng(h);
@@ -38,6 +40,10 @@ export const mockGenerator: Generator = {
       }
       case "texts":
         return { texts: ctx.example.texts };
+      case "review": {
+        const { scores, notes } = heuristicReview(ctx.draft as any, ctx.draft.texts, ctx.grammar, ctx.existing);
+        return { scores, notes };
+      }
     }
   },
 };

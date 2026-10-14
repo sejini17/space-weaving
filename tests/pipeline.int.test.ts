@@ -140,3 +140,100 @@ test("API: 시드 등록 → 생성 → 시나리오 조회 → 세션 플레이
     await new Promise((r) => server.close(r));
   }
 });
+
+// ---------- 품질 심사와 사람 검토 ----------
+const reviewDeps = (review: Deps["review"], generator = mockGenerator): Deps => ({ ...deps(generator), review });
+const versionOf = async (jobId: number) =>
+  (await pool.query("select v.* from scenario_version v join generation_job j on j.result_reference = v.id where j.id = $1", [jobId])).rows[0];
+
+async function withApi(token: string | undefined, fn: (call: (m: string, p: string, b?: unknown, auth?: string | null) => Promise<{ status: number; body: any }>) => Promise<void>) {
+  const server = createApi(pool, grammar, { reviewToken: token }).listen(0);
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const call = async (method: string, path: string, body?: unknown, auth: string | null = token ? `Bearer ${token}` : null) => {
+    const r = await fetch(base + path, { method, headers: { "content-type": "application/json", ...(auth ? { authorization: auth } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const text = await r.text();
+    return { status: r.status, body: r.headers.get("content-type")?.includes("json") ? JSON.parse(text) : text };
+  };
+  try {
+    await fn(call);
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+}
+
+test("심사 기준 미달이면 READY로 멈추고 점수가 저장된다", { skip }, async () => {
+  const { jobId } = await enqueueSeed(pool, { theme: "strict review" }, grammar.grammar_version);
+  const results = await drain(reviewDeps({ mode: "auto", minScore: 0.99 }));
+  assert.equal(results.at(-1), "READY");
+  const j = await job(jobId);
+  assert.equal(j.status, "READY");
+  const v = await versionOf(jobId);
+  assert.equal(v.status, "READY");
+  assert.equal(v.published_at, null);
+  assert.equal(v.review.passed, false);
+  assert.equal(v.review.reviewer, "mock");
+  assert.ok(v.review.overall > 0 && v.review.overall < 0.99);
+  assert.ok(v.review.notes.some((n: string) => n.includes("비슷")), "기존 시나리오와 비슷하다는 메모");
+});
+
+test("REVIEW_MODE=human이면 점수가 높아도 모두 사람 검토로 간다", { skip }, async () => {
+  const { jobId } = await enqueueSeed(pool, { theme: "human mode" }, grammar.grammar_version);
+  assert.equal((await drain(reviewDeps({ mode: "human", minScore: 0.1 }))).at(-1), "READY");
+  assert.equal((await versionOf(jobId)).review.passed, true);
+});
+
+test("심사기가 실패해도 게시되지 않고 오류와 함께 사람 검토로 간다", { skip }, async () => {
+  const { jobId } = await enqueueSeed(pool, { theme: "reviewer down" }, grammar.grammar_version);
+  const flaky = { name: "flaky", stage: async (n: string, c: any) => { if (n === "review") throw new Error("review model down"); return mockGenerator.stage(n as any, c); } };
+  assert.equal((await drain(reviewDeps({ mode: "auto", minScore: 0.7 }, flaky as any))).at(-1), "READY");
+  const v = await versionOf(jobId);
+  assert.match(v.review.error, /review model down/);
+  assert.equal(v.review.passed, false);
+});
+
+test("검토 API: 목록 → 상세 → 게시/반려 → 일치율, 토큰 없이는 접근 불가", { skip }, async () => {
+  await pool.query("update scenario_version set status = 'REJECTED' where status = 'READY'"); // 앞 테스트의 대기분 정리
+  const a = await enqueueSeed(pool, { theme: "review api a" }, grammar.grammar_version);
+  const b = await enqueueSeed(pool, { theme: "review api b" }, grammar.grammar_version);
+  await drain(reviewDeps({ mode: "human", minScore: 0.7 }));
+  const va = await versionOf(a.jobId);
+  const vb = await versionOf(b.jobId);
+
+  await withApi("secret", async (call) => {
+    assert.equal((await call("GET", "/reviews", undefined, null)).status, 401);
+    assert.equal((await call("GET", "/reviews", undefined, "Bearer wrong")).status, 401);
+    assert.match((await call("GET", "/review", undefined, null)).body, /<title>시나리오 검토<\/title>/);
+
+    const list = await call("GET", "/reviews");
+    assert.deepEqual(list.body.map((x: any) => x.id).sort(), [Number(va.id), Number(vb.id)].sort());
+    const detail = await call("GET", `/reviews/${va.id}`);
+    assert.equal(detail.body.scenario.npcs.length, 5);
+    assert.equal(detail.body.review.passed, true);
+
+    assert.equal((await call("POST", `/reviews/${va.id}/decision`, { decision: "maybe" })).status, 400);
+    const ok = await call("POST", `/reviews/${va.id}/decision`, { decision: "approve", reviewer: "세진", note: "좋다" });
+    assert.deepEqual(ok.body, { status: "PUBLISHED" });
+    assert.equal((await call("POST", `/reviews/${va.id}/decision`, { decision: "reject" })).status, 409);
+    assert.equal((await call("POST", `/reviews/99999/decision`, { decision: "approve" })).status, 404);
+    assert.deepEqual((await call("POST", `/reviews/${vb.id}/decision`, { decision: "reject", note: "별로" })).body, { status: "REJECTED" });
+
+    assert.equal((await job(a.jobId)).status, "PUBLISHED");
+    const jb = await job(b.jobId);
+    assert.equal(jb.status, "REJECTED");
+    assert.equal(jb.error_code, "HUMAN_REJECTED");
+    const pubList = await call("GET", "/scenarios", undefined, null);
+    assert.ok(pubList.body.some((s: any) => s.scenario_id === va.scenario_id));
+
+    // 심사 통과(true)였는데 사람이 하나는 승인, 하나는 반려 → 일치 1/2 이상
+    const stats = await call("GET", "/reviews/stats");
+    assert.equal(stats.body.decided >= 2, true);
+    assert.equal(typeof stats.body.agreement_rate, "number");
+    const row = (await pool.query("select human_decision, human_note, reviewer, decided_at from scenario_version where id = $1", [va.id])).rows[0];
+    assert.deepEqual([row.human_decision, row.human_note, row.reviewer], ["approve", "좋다", "세진"]);
+    assert.ok(row.decided_at);
+  });
+
+  await withApi(undefined, async (call) => {
+    assert.equal((await call("GET", "/reviews")).status, 200); // 토큰을 설정하지 않으면 열려 있다(개발용)
+  });
+});
