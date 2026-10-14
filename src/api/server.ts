@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { randomInt, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { addTrust, allocate, APPROACH_DAYS, approach, type ApproachKind, castVote, collectClue, createState, endTalk, introFor, moveTo, requireAt, resolveMeeting, spendDay, startTalk, TalkLockedError } from "../core/executor.ts";
@@ -7,6 +7,7 @@ import { loadGrammar } from "../core/validate.ts";
 import type { Pool } from "../db/pool.ts";
 import { decideReview, enqueueSeed } from "../pipeline/jobs.ts";
 import { loadStrategyScenarios, strategyRoute } from "../strategy/routes.ts";
+import { generatePlanet, loadGeneratedColonies, PlanetLimitError, publishedGeneratedPlanets, syncGeneratedPlanets } from "../pipeline/planets.ts";
 
 class HttpError extends Error {
   status: number;
@@ -54,6 +55,8 @@ const send = (res: ServerResponse, status: number, body: unknown) => {
  */
 export function createApi(pool: Pool, grammar: Grammar = loadGrammar(), opts: { reviewToken?: string } = {}): Server {
   const strategyScenarios = loadStrategyScenarios();
+  let generatedLoaded: Promise<void> | null = null;
+  const ensureGenerated = () => (generatedLoaded ??= loadGeneratedColonies(pool, strategyScenarios).catch((e) => { generatedLoaded = null; throw e; }));
   /** 검토 API는 토큰이 설정되어 있으면 Bearer 토큰을 요구한다. */
   function requireReviewer(req: IncomingMessage) {
     if (!opts.reviewToken) return;
@@ -71,6 +74,7 @@ export function createApi(pool: Pool, grammar: Grammar = loadGrammar(), opts: { 
       res.writeHead(302, { location: "/" });
       return void res.end();
     }
+    if (parts[0] === "strategy" || parts[0] === "planets") await ensureGenerated();
     if (parts[0] === "strategy") {
       const r = await strategyRoute(pool, strategyScenarios, m, url.pathname, () => readBody(req));
       if (r) {
@@ -140,18 +144,44 @@ export function createApi(pool: Pool, grammar: Grammar = loadGrammar(), opts: { 
 
     // 행성 목록. 행성마다 게임 방식이 정해져 있고, 시드로 같은 행성의 다른 내용(변형)을 고른다.
     if (m === "GET" && url.pathname === "/planets") {
+      await syncGeneratedPlanets(pool);
       const pub = await pool.query("select distinct scenario_id from scenario_version where status = 'PUBLISHED'");
       const ids: string[] = pub.rows.map((r: any) => r.scenario_id);
-      const out = planetCatalog.map((p) => {
+      const rpgIds = (base: string) => ids.filter((id) => id === base || new RegExp(`^${base}-s\\d+$`).test(id))
+        .sort((a, b) => (a === base ? -1 : b === base ? 1 : a.localeCompare(b, "en", { numeric: true })));
+      const out: any[] = planetCatalog.map((p) => {
         if (p.mode !== "rpg") {
           const sc = strategyScenarios[p.scenario_id] as any;
           return { ...p, available: !!sc, variants: sc ? (sc.variants?.length || 1) : 0, scenario_ids: sc ? [p.scenario_id] : [] };
         }
-        const mine = ids.filter((id) => id === p.scenario_id || new RegExp(`^${p.scenario_id}-s\\d+$`).test(id))
-          .sort((a, b) => (a === p.scenario_id ? -1 : b === p.scenario_id ? 1 : a.localeCompare(b, "en", { numeric: true })));
+        const mine = rpgIds(p.scenario_id);
         return { ...p, available: mine.length > 0, variants: mine.length, scenario_ids: mine };
       });
+      for (const g of await publishedGeneratedPlanets(pool)) {
+        const sc = g.mode === "colony" ? (strategyScenarios[g.scenario_id] as any) : null;
+        const mine = g.mode === "colony" ? (sc ? [g.scenario_id] : []) : rpgIds(g.scenario_id);
+        out.push({ ...g.spec, mode: g.mode, scenario_id: g.scenario_id, generated: true, available: mine.length > 0, variants: g.mode === "colony" ? 1 : mine.length, scenario_ids: mine });
+      }
       return send(res, 200, out);
+    }
+
+    // 새 행성 탐사: 시드로 행성을 만든다. 경영 행성은 바로, RPG 행성은 시나리오 생성 작업이 끝나면 나타난다.
+    if (m === "POST" && url.pathname === "/planets/generate") {
+      requireReviewer(req);
+      const body = await readBody(req);
+      const seed = Number.isInteger(body.seed) && body.seed > 0 && body.seed < 2 ** 31 ? body.seed : randomInt(1, 2 ** 31 - 1);
+      if (body.mode !== undefined && body.mode !== "rpg" && body.mode !== "colony") throw new HttpError(400, "mode는 rpg 또는 colony");
+      try {
+        const r = await generatePlanet(pool, {
+          seed, mode: body.mode, grammarVersion: grammar.grammar_version, baseCount: planetCatalog.length,
+          baseIds: planetCatalog.map((p) => p.id), baseNames: planetCatalog.map((p) => String(p.name)),
+          colonyBase: strategyScenarios["ice-outpost"], strategyScenarios,
+        });
+        return send(res, 202, r);
+      } catch (e) {
+        if (e instanceof PlanetLimitError) throw new HttpError(429, e.message);
+        throw e;
+      }
     }
 
     if (m === "GET" && url.pathname === "/review") {
