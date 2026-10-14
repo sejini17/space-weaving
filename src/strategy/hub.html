@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>행성 선택</title>
+<style>
+  body { background: radial-gradient(ellipse at 50% 0%, #1a2540, #05070d 70%); min-height: 100vh; overflow-x: hidden; }
+  #stars { position: fixed; inset: 0; z-index: -1; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 14px 60px; } h1 { text-align: center; letter-spacing: 2px; margin-bottom: 4px; } .sub { text-align: center; margin-bottom: 30px; }
+  .planets { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 22px; }
+  .card { background: #101827cc; border: 1px solid var(--line); border-radius: 16px; padding: 18px; text-align: center; backdrop-filter: blur(4px); transition: transform .25s, border-color .25s, box-shadow .25s; cursor: pointer; }
+  .card:hover { transform: translateY(-6px); border-color: var(--c); box-shadow: 0 10px 40px color-mix(in srgb, var(--c) 40%, transparent); }
+  .orb { width: 130px; height: 130px; border-radius: 50%; margin: 6px auto 14px; position: relative; animation: float 5s ease-in-out infinite;
+    background: radial-gradient(circle at 32% 30%, var(--c1), var(--c2) 55%, #000 120%); box-shadow: 0 0 40px var(--c), inset -14px -10px 30px #0009; overflow: hidden; }
+  .orb::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(100deg, transparent 0 18px, #fff1 18px 30px); animation: spin 14s linear infinite; }
+  @keyframes float { 50% { transform: translateY(-10px); } } @keyframes spin { to { background-position: 400px 0; } }
+  .tag { display: inline-block; font-size: 12px; border: 1px solid var(--c); color: var(--c); border-radius: 99px; padding: 1px 10px; margin-bottom: 8px; }
+  .card h2 { margin: 4px 0; font-size: 19px; } .card p { margin: 6px 0; } .go { margin-top: 10px; width: 100%; text-align: center; }
+</style></head>
+<body><script src="/strategy/common.js"></script>
+<canvas id="stars"></canvas>
+<main><h1>🪐 행성 선택</h1><p class="muted sub">행성마다 규칙도, 게임 방식도 다릅니다. 시작할 때마다 시드가 달라져 상황이 바뀝니다. · <a href="/">← 시나리오 대화 모드</a></p><div class="planets" id="list"></div></main>
+<script>
+const PLANETS = {
+  ice: { name: "얼음 행성", c: "#7cc8ff", c1: "#e9f7ff", c2: "#3a78b5", mode: "🏗 경영 · 방어", path: "colony" },
+  ember: { name: "화염 행성", c: "#ff7a3d", c1: "#ffd59a", c2: "#a3260c", mode: "🔫 실시간 슈팅", path: "arena" },
+  tide: { name: "해양 행성", c: "#34d3c0", c1: "#c8fff4", c2: "#0e5a7a", mode: "🤿 모험 · 도박", path: "expedition" },
+};
+(async () => {
+  const list = await api("/strategy/scenarios"); const box = document.getElementById("list");
+  for (const s of list) { const p = PLANETS[s.planet]; if (!p) continue; const go = () => { location.href = `/strategy/${p.path}`; };
+    box.append(el("div", { class: "card fade-in", style: `--c:${p.c};--c1:${p.c1};--c2:${p.c2}`, onclick: go },
+      el("div", { class: "orb" }), el("span", { class: "tag" }, p.mode), el("h2", {}, p.name), el("p", { class: "muted" }, s.title.split("—").pop().trim()), el("p", {}, s.style),
+      el("p", { class: "muted" }, `시드별 변형 ${s.variants}종`), el("button", { class: "primary go" }, "착륙하기 ▶"))); }
+})();
+const cv = document.getElementById("stars"), g = cv.getContext("2d"); let st = [];
+const rs = () => { cv.width = innerWidth; cv.height = innerHeight; st = Array.from({ length: 140 }, () => ({ x: Math.random() * cv.width, y: Math.random() * cv.height, r: Math.random() * 1.6 + .3, s: Math.random() * 0.25 + .05, p: Math.random() * 6 })); }; rs(); addEventListener("resize", rs);
+(function loop(t = 0) { g.clearRect(0, 0, cv.width, cv.height); for (const s of st) { s.y += s.s; if (s.y > cv.height) s.y = 0; g.globalAlpha = .4 + .6 * Math.abs(Math.sin(t / 900 + s.p)); g.fillStyle = "#fff"; g.fillRect(s.x, s.y, s.r, s.r); } requestAnimationFrame(loop); })();
+</script></body></html>

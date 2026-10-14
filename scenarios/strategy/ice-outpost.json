@@ -255,5 +255,174 @@
       "name": "최후의 습격",
       "strength": 44
     }
+  ],
+  "planet": "ice",
+  "mode": "colony",
+  "style": "자원을 굴려 정착지를 키우고 습격을 막아내는 턴제 경영·방어",
+  "variants": [
+    {
+      "label": "고요한 시작",
+      "blurb": "바람이 잠잠하다. 기본 상태로 출발한다."
+    },
+    {
+      "label": "혹한기",
+      "blurb": "전례 없는 한파. 에너지가 넉넉한 대신 사건이 잦다.",
+      "start": {
+        "food": 20,
+        "energy": 12,
+        "ore": 10,
+        "pop": 8
+      },
+      "event_chance": 0.6,
+      "waves": [
+        {
+          "turn": 6,
+          "name": "설원 약탈자",
+          "strength": 9
+        },
+        {
+          "turn": 10,
+          "name": "눈보라 무리",
+          "strength": 16
+        },
+        {
+          "turn": 14,
+          "name": "서리 거수",
+          "strength": 28
+        },
+        {
+          "turn": 18,
+          "name": "빙하 군단",
+          "strength": 42
+        }
+      ],
+      "extra_events": [
+        {
+          "id": "blizzard",
+          "name": "눈보라",
+          "text": "사흘간 눈보라가 몰아쳐 발전기가 얼어붙었다.",
+          "weight": 3,
+          "effects": {
+            "energy": -4
+          }
+        },
+        {
+          "id": "frozen_pipes",
+          "name": "얼어붙은 배관",
+          "text": "저장고 배관이 터져 식량이 상했다.",
+          "weight": 2,
+          "effects": {
+            "food": -3
+          }
+        }
+      ]
+    },
+    {
+      "label": "광맥 호황",
+      "blurb": "지표 가까이 광맥이 드러났다. 광석은 풍족하지만 약탈자도 냄새를 맡았다.",
+      "start": {
+        "food": 20,
+        "energy": 8,
+        "ore": 16,
+        "pop": 8
+      },
+      "scavenge": {
+        "ore": [
+          3,
+          6
+        ],
+        "food": [
+          0,
+          3
+        ],
+        "loss_chance": 0.2
+      },
+      "waves": [
+        {
+          "turn": 6,
+          "name": "광맥 도적",
+          "strength": 12
+        },
+        {
+          "turn": 10,
+          "name": "굴착 기계 떼",
+          "strength": 21
+        },
+        {
+          "turn": 14,
+          "name": "철갑 약탈단",
+          "strength": 34
+        },
+        {
+          "turn": 18,
+          "name": "광산 군주",
+          "strength": 50
+        }
+      ],
+      "extra_events": [
+        {
+          "id": "rich_vein",
+          "name": "노두 발견",
+          "text": "정찰대가 순도 높은 노두를 찾아냈다.",
+          "weight": 3,
+          "effects": {
+            "ore": 5
+          }
+        }
+      ]
+    },
+    {
+      "label": "굶주린 정착민",
+      "blurb": "피난민이 합류해 입은 늘었는데 식량이 빠듯하다.",
+      "start": {
+        "food": 14,
+        "energy": 8,
+        "ore": 10,
+        "pop": 11
+      },
+      "waves": [
+        {
+          "turn": 6,
+          "name": "굶주린 늑대",
+          "strength": 10
+        },
+        {
+          "turn": 10,
+          "name": "설원 약탈자",
+          "strength": 17
+        },
+        {
+          "turn": 14,
+          "name": "서리 거수",
+          "strength": 29
+        },
+        {
+          "turn": 18,
+          "name": "빙하 군단",
+          "strength": 42
+        }
+      ],
+      "extra_events": [
+        {
+          "id": "hunters",
+          "name": "사냥 성공",
+          "text": "사냥꾼들이 커다란 설원 사슴을 잡아왔다.",
+          "weight": 3,
+          "effects": {
+            "food": 6
+          }
+        },
+        {
+          "id": "mouth",
+          "name": "뒤늦은 피난민",
+          "text": "또 한 가족이 도착했다. 반갑지만 식량이 걱정이다.",
+          "weight": 2,
+          "effects": {
+            "pop": 2,
+            "food": -2
+          }
+        }
+      ]
+    }
   ]
 }

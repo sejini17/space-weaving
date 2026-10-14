@@ -1,0 +1,75 @@
+{
+  "scenario_id": "ember-arena",
+  "planet": "ember",
+  "mode": "arena",
+  "title": "화염 행성 — 분화구 아레나",
+  "style": "WASD로 움직이며 쏘고 피하는 실시간 서바이벌 슈팅 (웨이브마다 강화 카드 선택)",
+  "premise": "끓어오르는 분화구 한복판에 불시착했다. 구조선이 올 때까지 몰려드는 용암 생물을 쓰러뜨리며 버텨라.",
+  "waves": 8,
+  "variants": [
+    {
+      "label": "용암 거미 떼",
+      "blurb": "작고 빠른 놈들이 사방에서 쏟아진다. 연사가 생명이다.",
+      "weights": {
+        "swarmer": 8,
+        "brute": 1,
+        "spitter": 1
+      },
+      "hazard": false,
+      "player": {
+        "fire_ms": 110,
+        "damage": 1,
+        "hp": 6
+      },
+      "tint": "#3a1208"
+    },
+    {
+      "label": "철갑 거신",
+      "blurb": "느리지만 단단한 거신들이 밀려온다. 한 방이 중요하다.",
+      "weights": {
+        "swarmer": 2,
+        "brute": 6,
+        "spitter": 1
+      },
+      "hazard": false,
+      "player": {
+        "fire_ms": 260,
+        "damage": 3,
+        "hp": 7
+      },
+      "tint": "#2b1a16"
+    },
+    {
+      "label": "불꽃 사수단",
+      "blurb": "멀리서 불덩이를 쏘는 사수들. 움직임을 멈추면 죽는다.",
+      "weights": {
+        "swarmer": 2,
+        "brute": 1,
+        "spitter": 6
+      },
+      "hazard": false,
+      "player": {
+        "fire_ms": 150,
+        "damage": 1,
+        "hp": 6
+      },
+      "tint": "#33100a"
+    },
+    {
+      "label": "분화구 폭풍",
+      "blurb": "바닥에서 용암이 솟구친다. 바닥 표식을 읽어라.",
+      "weights": {
+        "swarmer": 4,
+        "brute": 2,
+        "spitter": 2
+      },
+      "hazard": true,
+      "player": {
+        "fire_ms": 140,
+        "damage": 1,
+        "hp": 6
+      },
+      "tint": "#401408"
+    }
+  ]
+}
