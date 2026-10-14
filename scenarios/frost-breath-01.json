@@ -1,0 +1,538 @@
+{
+  "scenario": {
+    "scenario_id": "frost-breath-01",
+    "grammar_version": "0.1",
+    "premise": "얼음 위성 기지의 지열 펌프가 36일 뒤 멈추는데, 기지를 데울 출력을 내려면 산소를 만드는 해초 숲의 서식지를 태워야 한다.",
+    "locations": [
+      {
+        "id": "ice_base",
+        "name": "해빙 기지",
+        "asset_tag": "scifi_village"
+      },
+      {
+        "id": "pump_room",
+        "name": "지열 펌프실",
+        "asset_tag": "scifi_reactor_room"
+      },
+      {
+        "id": "kelp_dome",
+        "name": "해초 돔",
+        "asset_tag": "alien_forest"
+      }
+    ],
+    "npcs": [
+      {
+        "id": "hanbyeol",
+        "name": "한별",
+        "age": 63,
+        "role": "기지장",
+        "location": "ice_base",
+        "personality": [
+          "차분함",
+          "책임감",
+          "속을 잘 안 보임"
+        ],
+        "goals": [
+          "기지 인원 전원을 봄까지 살리기"
+        ],
+        "fears": [
+          "또 한 번 기지를 포기하는 것"
+        ],
+        "secret": {
+          "text": "지난겨울 보급 요청서를 취소한 사람은 자신이었다.",
+          "revealed_by": {
+            "clue": "supply_memo"
+          }
+        },
+        "supports_routes": [],
+        "opposes_routes": [
+          "C",
+          "D"
+        ],
+        "initial_trust": 0,
+        "asset_tag": "elder_male",
+        "intro_text": "npc.hanbyeol.intro"
+      },
+      {
+        "id": "ujin",
+        "name": "우진",
+        "age": 38,
+        "role": "지열 펌프 기사",
+        "location": "pump_room",
+        "personality": [
+          "유능함",
+          "퉁명스러움",
+          "밤샘을 자랑으로 여김"
+        ],
+        "goals": [
+          "펌프를 최대 출력으로 돌려 난방을 지키기"
+        ],
+        "fears": [
+          "펌프가 폭주해 기지가 얼음 아래로 가라앉는 것"
+        ],
+        "secret": {
+          "text": "펌프의 안전 한계는 이미 넘었고 냉각 밸브를 손으로 열어 간신히 막고 있다.",
+          "revealed_by": {
+            "trust_gte": 35
+          }
+        },
+        "supports_routes": [
+          "A"
+        ],
+        "opposes_routes": [
+          "B"
+        ],
+        "initial_trust": 0,
+        "asset_tag": "engineer_female",
+        "intro_text": "npc.ujin.intro"
+      },
+      {
+        "id": "haeden",
+        "name": "해든",
+        "age": 29,
+        "role": "해초 돔 관리자",
+        "location": "kelp_dome",
+        "personality": [
+          "꼼꼼함",
+          "고집 셈",
+          "해초에게 말을 거는 습관"
+        ],
+        "goals": [
+          "해초 숲을 살려 산소 공급을 지키기"
+        ],
+        "fears": [
+          "돔의 산소가 조용히 줄어드는데 아무도 믿어 주지 않는 것"
+        ],
+        "secret": {
+          "text": "차가운 물에서 해초가 산소를 두 배로 낸다는 실험 기록을 혼자 숨겨 두고 있다.",
+          "revealed_by": {
+            "clue": "kelp_data"
+          }
+        },
+        "supports_routes": [
+          "B"
+        ],
+        "opposes_routes": [
+          "A"
+        ],
+        "initial_trust": 0,
+        "asset_tag": "botanist_female",
+        "intro_text": "npc.haeden.intro"
+      },
+      {
+        "id": "kai",
+        "name": "카이",
+        "age": 45,
+        "role": "보급선 선장",
+        "location": "ice_base",
+        "personality": [
+          "넉살 좋음",
+          "계산이 빠름",
+          "약속은 숫자로 한다"
+        ],
+        "goals": [
+          "기지 사람들을 모선으로 데려가고 운임을 받기"
+        ],
+        "fears": [
+          "채권 회사에 배를 압류당하는 것"
+        ],
+        "secret": {
+          "text": "그의 배에는 열 명밖에 태울 수 없다.",
+          "revealed_by": {
+            "trust_gte": 40
+          }
+        },
+        "supports_routes": [
+          "C"
+        ],
+        "opposes_routes": [
+          "D"
+        ],
+        "initial_trust": 0,
+        "asset_tag": "smuggler_male",
+        "intro_text": "npc.kai.intro"
+      },
+      {
+        "id": "sol",
+        "name": "솔",
+        "age": 9,
+        "role": "한별의 조카",
+        "location": "ice_base",
+        "personality": [
+          "호기심 많음",
+          "겁이 없음",
+          "거짓말에 민감함"
+        ],
+        "goals": [
+          "해초 돔에서 키우는 작은 문어 '뭉이'를 지키기"
+        ],
+        "fears": [
+          "정전으로 불이 꺼지는 밤"
+        ],
+        "secret": {
+          "text": "밤마다 돔 벽 너머에서 일정한 간격으로 두드리는 소리를 듣는다.",
+          "revealed_by": {
+            "trust_gte": 25
+          }
+        },
+        "supports_routes": [
+          "D"
+        ],
+        "opposes_routes": [
+          "A"
+        ],
+        "initial_trust": 10,
+        "asset_tag": "child_female",
+        "intro_text": "npc.sol.intro"
+      }
+    ],
+    "conflict": {
+      "question": "기지를 데우려고 해초 숲을 태워도 되는가",
+      "clock": {
+        "var": "heart_days_left",
+        "start": 36
+      },
+      "hidden_axis": "기지장이 지난겨울 보급 요청을 취소한 이유",
+      "meeting": {
+        "day": 28,
+        "tie_break_npc": "hanbyeol"
+      }
+    },
+    "clues": [
+      {
+        "id": "pump_log",
+        "location": "pump_room",
+        "requires": [
+          {
+            "kind": "trust",
+            "npc": "ujin",
+            "gte": 15
+          }
+        ],
+        "text_id": "clue.pump_log"
+      },
+      {
+        "id": "kelp_data",
+        "location": "kelp_dome",
+        "requires": [
+          {
+            "kind": "trust",
+            "npc": "sol",
+            "gte": 20
+          }
+        ],
+        "text_id": "clue.kelp_data"
+      },
+      {
+        "id": "supply_memo",
+        "location": "ice_base",
+        "requires": [
+          {
+            "kind": "clue",
+            "id": "pump_log"
+          },
+          {
+            "kind": "trust",
+            "npc": "hanbyeol",
+            "gte": 20
+          }
+        ],
+        "text_id": "clue.supply_memo"
+      }
+    ],
+    "routes": [
+      {
+        "id": "A",
+        "name": "펌프 최대 가동",
+        "requires": [
+          {
+            "kind": "trust",
+            "npc": "ujin",
+            "gte": 25
+          }
+        ],
+        "effects": [
+          {
+            "kind": "set",
+            "var": "ending_route",
+            "value": "A"
+          },
+          {
+            "kind": "set",
+            "var": "heart_output",
+            "value": 100
+          },
+          {
+            "kind": "set",
+            "var": "forest_health",
+            "value": 40
+          },
+          {
+            "kind": "set",
+            "var": "crystal_owner",
+            "value": "village"
+          },
+          {
+            "kind": "npc_status",
+            "npc": "haeden",
+            "status": "left_village"
+          },
+          {
+            "kind": "trust",
+            "npc": "ujin",
+            "delta": 20
+          },
+          {
+            "kind": "trust",
+            "npc": "sol",
+            "delta": -20
+          }
+        ],
+        "epilogue_text_id": "epi.route_a"
+      },
+      {
+        "id": "B",
+        "name": "단계적 감산과 해초 보존",
+        "requires": [
+          {
+            "kind": "clue",
+            "id": "kelp_data"
+          },
+          {
+            "kind": "trust",
+            "npc": "ujin",
+            "gte": 15
+          },
+          {
+            "kind": "trust",
+            "npc": "haeden",
+            "gte": 20
+          }
+        ],
+        "effects": [
+          {
+            "kind": "set",
+            "var": "ending_route",
+            "value": "B"
+          },
+          {
+            "kind": "set",
+            "var": "heart_output",
+            "value": 55
+          },
+          {
+            "kind": "set",
+            "var": "forest_health",
+            "value": 100
+          },
+          {
+            "kind": "set",
+            "var": "crystal_owner",
+            "value": "none"
+          },
+          {
+            "kind": "npc_status",
+            "npc": "kai",
+            "status": "left_village"
+          },
+          {
+            "kind": "trust",
+            "npc": "haeden",
+            "delta": 20
+          },
+          {
+            "kind": "trust",
+            "npc": "hanbyeol",
+            "delta": 10
+          }
+        ],
+        "epilogue_text_id": "epi.route_b"
+      },
+      {
+        "id": "C",
+        "name": "모선 대피 협상",
+        "requires": [
+          {
+            "kind": "trust",
+            "npc": "kai",
+            "gte": 30
+          }
+        ],
+        "effects": [
+          {
+            "kind": "set",
+            "var": "ending_route",
+            "value": "C"
+          },
+          {
+            "kind": "set",
+            "var": "heart_output",
+            "value": 30
+          },
+          {
+            "kind": "set",
+            "var": "forest_health",
+            "value": 70
+          },
+          {
+            "kind": "set",
+            "var": "crystal_owner",
+            "value": "vex"
+          },
+          {
+            "kind": "set",
+            "var": "planet_owner",
+            "value": "company"
+          },
+          {
+            "kind": "npc_status",
+            "npc": "haeden",
+            "status": "left_village"
+          },
+          {
+            "kind": "npc_status",
+            "npc": "sol",
+            "status": "left_village"
+          },
+          {
+            "kind": "trust",
+            "npc": "kai",
+            "delta": 20
+          },
+          {
+            "kind": "trust",
+            "npc": "hanbyeol",
+            "delta": -30
+          }
+        ],
+        "epilogue_text_id": "epi.route_c"
+      },
+      {
+        "id": "D",
+        "name": "진실 공개와 전원 투표",
+        "requires": [
+          {
+            "kind": "clue",
+            "id": "pump_log"
+          },
+          {
+            "kind": "clue",
+            "id": "supply_memo"
+          }
+        ],
+        "effects": [
+          {
+            "kind": "set",
+            "var": "ending_route",
+            "value": "D"
+          },
+          {
+            "kind": "set",
+            "var": "elder_secret_public",
+            "value": true
+          },
+          {
+            "kind": "set",
+            "var": "heart_output",
+            "value": 80
+          },
+          {
+            "kind": "set",
+            "var": "forest_health",
+            "value": 90
+          },
+          {
+            "kind": "set",
+            "var": "planet_owner",
+            "value": "village"
+          },
+          {
+            "kind": "npc_status",
+            "npc": "kai",
+            "status": "fled"
+          },
+          {
+            "kind": "trust",
+            "npc": "hanbyeol",
+            "delta": -40
+          },
+          {
+            "kind": "trust",
+            "npc": "sol",
+            "delta": 10
+          }
+        ],
+        "epilogue_text_id": "epi.route_d"
+      },
+      {
+        "id": "A_bad",
+        "name": "아무도 설득하지 못함",
+        "requires": [],
+        "effects": [
+          {
+            "kind": "set",
+            "var": "ending_route",
+            "value": "A_bad"
+          },
+          {
+            "kind": "set",
+            "var": "heart_output",
+            "value": 60
+          },
+          {
+            "kind": "set",
+            "var": "forest_health",
+            "value": 20
+          },
+          {
+            "kind": "set",
+            "var": "crystal_owner",
+            "value": "none"
+          },
+          {
+            "kind": "npc_status",
+            "npc": "haeden",
+            "status": "left_village"
+          },
+          {
+            "kind": "trust",
+            "npc": "ujin",
+            "delta": -10
+          },
+          {
+            "kind": "trust",
+            "npc": "sol",
+            "delta": -30
+          }
+        ],
+        "epilogue_text_id": "epi.route_a_bad",
+        "fallback": true
+      }
+    ]
+  },
+  "texts": {
+    "npc.hanbyeol.intro": "기지에 온 걸 환영하네. 이 얼음 아래에서는 서로 믿지 못하면 하루도 못 버티지.",
+    "npc.hanbyeol.intro.warm": "자네는 말보다 손이 먼저 움직이는 사람이더군. 따뜻한 차 한 잔 하고 가게.",
+    "npc.hanbyeol.intro.close": "…솔직히 말하겠네. 지난겨울의 결정이 아직도 밤마다 나를 깨우지. 자네에게는 들려주고 싶네.",
+    "npc.ujin.intro": "펌프실에 함부로 손대지 마세요. 숫자는 거짓말을 안 하니까, 필요하면 보여 드리죠.",
+    "npc.ujin.intro.warm": "당신은 쓸데없는 질문은 안 하네요. 계기판 보는 법, 알려 드릴까요?",
+    "npc.ujin.intro.close": "사실 이 펌프, 제가 손으로 버티는 중이에요. 아무한테도 말 못 했는데… 당신이라면.",
+    "npc.haeden.intro": "해초는 숨을 쉬어요. 조용히 하고 들어 보세요, 돔 전체가 호흡하는 소리가 나죠.",
+    "npc.haeden.intro.warm": "오늘은 해초 색이 좋아요. 당신이 오면 이 아이들도 덜 불안해하는 것 같아요.",
+    "npc.haeden.intro.close": "제가 숨겨 둔 기록이 있어요. 이걸 보면 기지의 계산이 달라질 거예요. 같이 봐요.",
+    "npc.kai.intro": "손님이군요. 제 배는 작지만 빠르고, 무엇이든 값만 맞으면 싣습니다.",
+    "npc.kai.intro.warm": "또 보네요. 장사는 신용이 쌓이면 값이 달라지는 법이죠.",
+    "npc.kai.intro.close": "장부에 없는 이야기를 하나 하죠. 제 배로 모두를 구할 수 없다는 걸, 저는 처음부터 알았습니다.",
+    "npc.sol.intro": "어른들은 다 괜찮다고만 해요. 근데 저는 알아요, 조명이 매일 조금씩 어두워지는 거.",
+    "npc.sol.intro.warm": "아저씨, 아니 언니… 아무튼! 뭉이 보러 갈래요? 오늘은 먹이를 두 번 줬어요.",
+    "npc.sol.intro.close": "있잖아요, 밤마다 벽 너머에서 똑똑 소리가 나요. 무서운데, 대답하고 싶어요.",
+    "clue.pump_log": "펌프 점검 기록: 안전 한계를 넘긴 횟수 17회. 기지에 공지된 3회와 다르다.",
+    "clue.kelp_data": "해초 돔 측정치: 수온이 낮을수록 산소 발생량이 두 배. 펌프 폐열은 오히려 해가 된다.",
+    "clue.supply_memo": "취소된 보급 요청서: 서명은 한별, 날짜는 지난겨울 첫눈이 내리던 날이다.",
+    "epi.route_a": "기지는 따뜻하고 밝다. 해초 돔은 검게 그을렸고 해든은 짐을 싸서 기지를 떠났다. 솔은 한동안 우진과 말을 하지 않았다.",
+    "epi.route_b": "겨울은 춥고 길었으며 난방은 하루 몇 시간뿐이었다. 그래도 모두 살아남았고 카이는 빈 배로 떠났다. 해든과 솔이 돔에서 해초를 쓰다듬는 장면으로 끝난다.",
+    "epi.route_c": "기지 사람 절반은 카이의 배로 떠났고 해든과 솔도 그 배에 있었다. 남은 사람들은 한별을 원망했고 기지는 회사의 소유가 되었다.",
+    "epi.route_d": "한별은 지난겨울의 결정을 모두 앞에서 털어놓았고, 기지는 투표로 감산을 택했다. 카이는 도망쳤고 한별은 기지장 자리에서 물러났지만 솔은 그의 손을 놓지 않았다.",
+    "epi.route_a_bad": "아무도 설득하지 못한 우진이 홀로 펌프를 돌렸고 해초 돔은 크게 상했다. 해든은 기지를 떠났고 솔은 문을 닫아걸고 나오지 않았다. 기지는 겨우 겨울을 넘겼지만 아무도 기뻐하지 않는다."
+  }
+}

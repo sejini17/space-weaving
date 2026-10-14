@@ -1,0 +1,538 @@
+{
+  "scenario": {
+    "scenario_id": "drifting-market-01",
+    "grammar_version": "0.1",
+    "premise": "떠도는 상선 도시의 연료가 30일 뒤 바닥나는데, 항구에 닿으려면 식량을 길러 주는 온실 갑판을 태워 연료로 써야 한다.",
+    "locations": [
+      {
+        "id": "deck_market",
+        "name": "갑판 시장",
+        "asset_tag": "scifi_village"
+      },
+      {
+        "id": "engine_room",
+        "name": "기관실",
+        "asset_tag": "scifi_reactor_room"
+      },
+      {
+        "id": "greenhouse",
+        "name": "온실 갑판",
+        "asset_tag": "alien_forest"
+      }
+    ],
+    "npcs": [
+      {
+        "id": "dohyeon",
+        "name": "마도현",
+        "age": 66,
+        "role": "도시선의 선장",
+        "location": "deck_market",
+        "personality": [
+          "위엄",
+          "고집",
+          "항상 두 수 앞을 봄"
+        ],
+        "goals": [
+          "도시선에서 아무도 내리지 않고 항구에 닿기"
+        ],
+        "fears": [
+          "표류하다 사람들이 서로 등을 돌리는 것"
+        ],
+        "secret": {
+          "text": "항로를 일부러 항구가 아닌 암초 지대로 돌려 왔다.",
+          "revealed_by": {
+            "clue": "nav_chart"
+          }
+        },
+        "supports_routes": [],
+        "opposes_routes": [
+          "B",
+          "D"
+        ],
+        "initial_trust": 0,
+        "asset_tag": "elder_male",
+        "intro_text": "npc.dohyeon.intro"
+      },
+      {
+        "id": "chayu",
+        "name": "차유",
+        "age": 36,
+        "role": "기관장",
+        "location": "engine_room",
+        "personality": [
+          "숙련됨",
+          "날카로움",
+          "기계에게는 다정함"
+        ],
+        "goals": [
+          "기관을 한계까지 돌려 항구에 닿기"
+        ],
+        "fears": [
+          "과열로 기관실이 불타는 것"
+        ],
+        "secret": {
+          "text": "연료가 선내에 알려진 양의 절반뿐이라는 걸 알고 있다.",
+          "revealed_by": {
+            "clue": "fuel_ledger"
+          }
+        },
+        "supports_routes": [
+          "A"
+        ],
+        "opposes_routes": [
+          "C"
+        ],
+        "initial_trust": 0,
+        "asset_tag": "engineer_female",
+        "intro_text": "npc.chayu.intro"
+      },
+      {
+        "id": "irang",
+        "name": "이랑",
+        "age": 27,
+        "role": "온실 갑판장",
+        "location": "greenhouse",
+        "personality": [
+          "섬세함",
+          "완고함",
+          "씨앗 이름을 다 외움"
+        ],
+        "goals": [
+          "온실을 살려 식량을 스스로 대기"
+        ],
+        "fears": [
+          "온실이 연료로 뜯겨 나가는 것"
+        ],
+        "secret": {
+          "text": "온실의 종자 은행이 비상 식량의 전부라는 걸 숨기고 있다.",
+          "revealed_by": {
+            "trust_gte": 30
+          }
+        },
+        "supports_routes": [
+          "B"
+        ],
+        "opposes_routes": [
+          "A"
+        ],
+        "initial_trust": 0,
+        "asset_tag": "botanist_female",
+        "intro_text": "npc.irang.intro"
+      },
+      {
+        "id": "zero",
+        "name": "제로",
+        "age": 39,
+        "role": "시장 중개인",
+        "location": "deck_market",
+        "personality": [
+          "능청스러움",
+          "눈치 빠름",
+          "빚이 많음"
+        ],
+        "goals": [
+          "도시선을 항구 도시에 팔아 빚 정산하기"
+        ],
+        "fears": [
+          "채권자에게 넘겨지는 것"
+        ],
+        "secret": {
+          "text": "이미 도시선 소유권의 일부를 담보로 넘겼다.",
+          "revealed_by": {
+            "trust_gte": 40
+          }
+        },
+        "supports_routes": [
+          "C"
+        ],
+        "opposes_routes": [
+          "B"
+        ],
+        "initial_trust": 0,
+        "asset_tag": "smuggler_male",
+        "intro_text": "npc.zero.intro"
+      },
+      {
+        "id": "hana",
+        "name": "하나",
+        "age": 8,
+        "role": "견습 선원",
+        "location": "deck_market",
+        "personality": [
+          "활달함",
+          "겁 없음",
+          "비밀 수집가"
+        ],
+        "goals": [
+          "갑판에서 키우는 갈매기 '펑'을 지키기"
+        ],
+        "fears": [
+          "배가 크게 흔들리는 폭풍의 밤"
+        ],
+        "secret": {
+          "text": "밤마다 선장실에서 항해 도표를 몰래 베껴 두었다.",
+          "revealed_by": {
+            "trust_gte": 20
+          }
+        },
+        "supports_routes": [
+          "D"
+        ],
+        "opposes_routes": [
+          "A"
+        ],
+        "initial_trust": 10,
+        "asset_tag": "child_female",
+        "intro_text": "npc.hana.intro"
+      }
+    ],
+    "conflict": {
+      "question": "항구에 닿으려고 온실 갑판을 태워 연료로 써도 되는가",
+      "clock": {
+        "var": "heart_days_left",
+        "start": 30
+      },
+      "hidden_axis": "선장이 항로를 항구가 아닌 쪽으로 돌린 이유",
+      "meeting": {
+        "day": 22,
+        "tie_break_npc": "dohyeon"
+      }
+    },
+    "clues": [
+      {
+        "id": "fuel_ledger",
+        "location": "engine_room",
+        "requires": [
+          {
+            "kind": "trust",
+            "npc": "chayu",
+            "gte": 15
+          }
+        ],
+        "text_id": "clue.fuel_ledger"
+      },
+      {
+        "id": "nav_chart",
+        "location": "deck_market",
+        "requires": [
+          {
+            "kind": "trust",
+            "npc": "hana",
+            "gte": 20
+          },
+          {
+            "kind": "clue",
+            "id": "fuel_ledger"
+          }
+        ],
+        "text_id": "clue.nav_chart"
+      },
+      {
+        "id": "seed_bank",
+        "location": "greenhouse",
+        "requires": [
+          {
+            "kind": "trust",
+            "npc": "irang",
+            "gte": 20
+          }
+        ],
+        "text_id": "clue.seed_bank"
+      }
+    ],
+    "routes": [
+      {
+        "id": "A",
+        "name": "기관 과부하 돌파",
+        "requires": [
+          {
+            "kind": "trust",
+            "npc": "chayu",
+            "gte": 30
+          }
+        ],
+        "effects": [
+          {
+            "kind": "set",
+            "var": "ending_route",
+            "value": "A"
+          },
+          {
+            "kind": "set",
+            "var": "heart_output",
+            "value": 100
+          },
+          {
+            "kind": "set",
+            "var": "forest_health",
+            "value": 35
+          },
+          {
+            "kind": "set",
+            "var": "crystal_owner",
+            "value": "village"
+          },
+          {
+            "kind": "npc_status",
+            "npc": "irang",
+            "status": "left_village"
+          },
+          {
+            "kind": "trust",
+            "npc": "chayu",
+            "delta": 20
+          },
+          {
+            "kind": "trust",
+            "npc": "hana",
+            "delta": -20
+          }
+        ],
+        "epilogue_text_id": "epi.route_a"
+      },
+      {
+        "id": "B",
+        "name": "온실 자급 선언",
+        "requires": [
+          {
+            "kind": "clue",
+            "id": "seed_bank"
+          },
+          {
+            "kind": "trust",
+            "npc": "irang",
+            "gte": 25
+          },
+          {
+            "kind": "trust",
+            "npc": "dohyeon",
+            "gte": 15
+          }
+        ],
+        "effects": [
+          {
+            "kind": "set",
+            "var": "ending_route",
+            "value": "B"
+          },
+          {
+            "kind": "set",
+            "var": "heart_output",
+            "value": 50
+          },
+          {
+            "kind": "set",
+            "var": "forest_health",
+            "value": 100
+          },
+          {
+            "kind": "set",
+            "var": "crystal_owner",
+            "value": "none"
+          },
+          {
+            "kind": "npc_status",
+            "npc": "zero",
+            "status": "left_village"
+          },
+          {
+            "kind": "trust",
+            "npc": "irang",
+            "delta": 20
+          },
+          {
+            "kind": "trust",
+            "npc": "dohyeon",
+            "delta": 10
+          }
+        ],
+        "epilogue_text_id": "epi.route_b"
+      },
+      {
+        "id": "C",
+        "name": "도시선 매각",
+        "requires": [
+          {
+            "kind": "trust",
+            "npc": "zero",
+            "gte": 30
+          }
+        ],
+        "effects": [
+          {
+            "kind": "set",
+            "var": "ending_route",
+            "value": "C"
+          },
+          {
+            "kind": "set",
+            "var": "heart_output",
+            "value": 40
+          },
+          {
+            "kind": "set",
+            "var": "forest_health",
+            "value": 65
+          },
+          {
+            "kind": "set",
+            "var": "crystal_owner",
+            "value": "vex"
+          },
+          {
+            "kind": "set",
+            "var": "planet_owner",
+            "value": "company"
+          },
+          {
+            "kind": "npc_status",
+            "npc": "irang",
+            "status": "left_village"
+          },
+          {
+            "kind": "npc_status",
+            "npc": "hana",
+            "status": "left_village"
+          },
+          {
+            "kind": "trust",
+            "npc": "zero",
+            "delta": 20
+          },
+          {
+            "kind": "trust",
+            "npc": "dohyeon",
+            "delta": -30
+          }
+        ],
+        "epilogue_text_id": "epi.route_c"
+      },
+      {
+        "id": "D",
+        "name": "항로 폭로와 선원 투표",
+        "requires": [
+          {
+            "kind": "clue",
+            "id": "fuel_ledger"
+          },
+          {
+            "kind": "clue",
+            "id": "nav_chart"
+          }
+        ],
+        "effects": [
+          {
+            "kind": "set",
+            "var": "ending_route",
+            "value": "D"
+          },
+          {
+            "kind": "set",
+            "var": "elder_secret_public",
+            "value": true
+          },
+          {
+            "kind": "set",
+            "var": "heart_output",
+            "value": 75
+          },
+          {
+            "kind": "set",
+            "var": "forest_health",
+            "value": 90
+          },
+          {
+            "kind": "set",
+            "var": "planet_owner",
+            "value": "village"
+          },
+          {
+            "kind": "npc_status",
+            "npc": "zero",
+            "status": "fled"
+          },
+          {
+            "kind": "trust",
+            "npc": "dohyeon",
+            "delta": -40
+          },
+          {
+            "kind": "trust",
+            "npc": "hana",
+            "delta": 15
+          }
+        ],
+        "epilogue_text_id": "epi.route_d"
+      },
+      {
+        "id": "A_bad",
+        "name": "선원 분열",
+        "requires": [],
+        "effects": [
+          {
+            "kind": "set",
+            "var": "ending_route",
+            "value": "A_bad"
+          },
+          {
+            "kind": "set",
+            "var": "heart_output",
+            "value": 70
+          },
+          {
+            "kind": "set",
+            "var": "forest_health",
+            "value": 20
+          },
+          {
+            "kind": "set",
+            "var": "crystal_owner",
+            "value": "none"
+          },
+          {
+            "kind": "npc_status",
+            "npc": "irang",
+            "status": "left_village"
+          },
+          {
+            "kind": "trust",
+            "npc": "chayu",
+            "delta": -10
+          },
+          {
+            "kind": "trust",
+            "npc": "hana",
+            "delta": -30
+          }
+        ],
+        "epilogue_text_id": "epi.route_a_bad",
+        "fallback": true
+      }
+    ]
+  },
+  "texts": {
+    "npc.dohyeon.intro": "승선을 환영한다. 이 배는 도시고 도시는 규칙으로 산다. 규칙만 지키면 아무도 버려지지 않아.",
+    "npc.dohyeon.intro.warm": "자네는 갑판 일을 가리지 않더군. 선장실에 차가 있으니 한 잔 하게.",
+    "npc.dohyeon.intro.close": "항로에 대해 말하지 않은 게 있네. 자네가 선원들에게 어떻게 전할지 궁금하군.",
+    "npc.chayu.intro": "기관실은 손 대지 말고 눈으로만 봐요. 한 번 삐끗하면 갑판 전체가 날아가니까.",
+    "npc.chayu.intro.warm": "당신은 쓸데없이 만지지는 않네요. 압력계 읽는 법, 가르쳐 줄까요?",
+    "npc.chayu.intro.close": "연료 말이에요… 보고서에 적힌 양, 거짓이에요. 알면서 입을 다문 건 저예요.",
+    "npc.irang.intro": "온실에 들어올 땐 신발을 털어요. 이 아이들은 먼지 하나에도 병이 나거든요.",
+    "npc.irang.intro.warm": "오늘 토마토가 처음 익었어요. 하나 드셔 보실래요?",
+    "npc.irang.intro.close": "종자 은행이 마지막 식량이에요. 이 얘기를 한 건 당신이 처음이에요.",
+    "npc.zero.intro": "어서 와요, 시장에 오신 걸 환영합니다. 파는 것도 사는 것도, 마음만 정하세요.",
+    "npc.zero.intro.warm": "단골이 되셨군요. 단골에게는 값을 조금 깎아 드리는 게 제 원칙이죠.",
+    "npc.zero.intro.close": "이 배는 이미 반쯤 남의 것이에요. 담보 계약서, 보여 드릴까요?",
+    "npc.hana.intro": "저는 견습 선원이에요! 갑판 청소도 하고 밧줄도 매고, 갈매기 '펑'도 키워요.",
+    "npc.hana.intro.warm": "언니, 아니 아저씨? 아무튼! 펑이 오늘 처음으로 제 손에서 먹이를 먹었어요!",
+    "npc.hana.intro.close": "비밀인데요, 선장님 방에서 도표를 몰래 베꼈어요. 이상한 곳으로 가는 선이에요.",
+    "clue.fuel_ledger": "기관실 연료 장부: 남은 연료는 선내에 공지된 양의 절반뿐이다.",
+    "clue.nav_chart": "베낀 항해 도표: 선장이 그은 항로는 항구가 아니라 암초 지대를 가로지른다.",
+    "clue.seed_bank": "종자 은행 목록: 서른 종의 종자와 남은 식량으로 일곱 달을 버틸 계산표.",
+    "epi.route_a": "도시선은 항구를 향해 밤낮없이 달렸고 온실은 연료로 사라졌다. 이랑은 작은 화분 하나를 안고 갑판을 떠났다. 하나는 한동안 갈매기에게만 말을 걸었다.",
+    "epi.route_b": "배는 느리게 흘러갔지만 온실이 식탁을 채웠고 제로는 작은 보트를 타고 떠났다. 이랑과 선장이 마지막 토마토를 나눠 먹는 장면으로 끝난다.",
+    "epi.route_c": "도시선은 항구 도시에 팔렸고 선원들은 각자 흩어졌다. 이랑과 하나도 새 소유주의 배로 옮겨 탔다. 선장은 끝내 키를 놓지 못했다.",
+    "epi.route_d": "하나가 베낀 도표가 선원들 앞에 펼쳐졌고 투표로 항로가 바뀌었다. 제로는 야반도주했고 선장은 키에서 물러났지만 하나는 그의 곁에 남았다.",
+    "epi.route_a_bad": "선원들이 갈라서자 차유가 홀로 기관을 돌렸고 온실이 크게 상했다. 이랑은 배를 떠났고 하나는 선실에서 나오지 않았다. 배는 겨우 항구에 닿았지만 환호는 없었다."
+  }
+}

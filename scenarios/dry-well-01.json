@@ -1,0 +1,534 @@
+{
+  "scenario": {
+    "scenario_id": "dry-well-01",
+    "grammar_version": "0.1",
+    "premise": "사막 정거장의 정수 탑이 32일 뒤 필터가 바닥나는데, 물을 늘리려면 오아시스의 뿌리 밑 대수층을 뚫어야 한다.",
+    "locations": [
+      {
+        "id": "sand_station",
+        "name": "모래 정거장",
+        "asset_tag": "scifi_village"
+      },
+      {
+        "id": "water_tower",
+        "name": "정수 탑",
+        "asset_tag": "scifi_reactor_room"
+      },
+      {
+        "id": "oasis",
+        "name": "오아시스 숲",
+        "asset_tag": "alien_forest"
+      }
+    ],
+    "npcs": [
+      {
+        "id": "hasan",
+        "name": "하산",
+        "age": 68,
+        "role": "정거장 관리인",
+        "location": "sand_station",
+        "personality": [
+          "너그러움",
+          "회피형",
+          "큰소리를 싫어함"
+        ],
+        "goals": [
+          "물을 모두에게 공평하게 나누기"
+        ],
+        "fears": [
+          "정거장이 버려지고 사람들이 흩어지는 것"
+        ],
+        "secret": {
+          "text": "정거장을 지키려고 수질 검사 결과를 고쳐서 보고해 왔다.",
+          "revealed_by": {
+            "clue": "lab_report"
+          }
+        },
+        "supports_routes": [],
+        "opposes_routes": [
+          "A",
+          "C",
+          "D"
+        ],
+        "initial_trust": 5,
+        "asset_tag": "elder_male",
+        "intro_text": "npc.hasan.intro"
+      },
+      {
+        "id": "seorim",
+        "name": "서림",
+        "age": 41,
+        "role": "정수 탑 기사",
+        "location": "water_tower",
+        "personality": [
+          "열정적",
+          "성급함",
+          "고치지 못하면 잠을 못 잠"
+        ],
+        "goals": [
+          "탑을 증설해 물을 두 배로 만들기"
+        ],
+        "fears": [
+          "동료처럼 탑을 고치다 감전되는 것"
+        ],
+        "secret": {
+          "text": "증설에 쓸 대수층이 오아시스 뿌리 바로 밑에 있다는 걸 알고도 말하지 않았다.",
+          "revealed_by": {
+            "clue": "aquifer_map"
+          }
+        },
+        "supports_routes": [
+          "A"
+        ],
+        "opposes_routes": [
+          "B"
+        ],
+        "initial_trust": 0,
+        "asset_tag": "engineer_female",
+        "intro_text": "npc.seorim.intro"
+      },
+      {
+        "id": "nagyeong",
+        "name": "나경",
+        "age": 33,
+        "role": "오아시스 지기",
+        "location": "oasis",
+        "personality": [
+          "끈기 있음",
+          "말수 적음",
+          "아이들에게 약함"
+        ],
+        "goals": [
+          "뿌리를 지키며 배급제를 설득하기"
+        ],
+        "fears": [
+          "배급제가 폭동으로 번지는 것"
+        ],
+        "secret": {
+          "text": "몰래 물 한 통씩을 동네 아이들에게 돌리고 있다.",
+          "revealed_by": {
+            "trust_gte": 30
+          }
+        },
+        "supports_routes": [
+          "B"
+        ],
+        "opposes_routes": [
+          "C"
+        ],
+        "initial_trust": 0,
+        "asset_tag": "botanist_female",
+        "intro_text": "npc.nagyeong.intro"
+      },
+      {
+        "id": "bar",
+        "name": "바르",
+        "age": 50,
+        "role": "상단 대리인",
+        "location": "sand_station",
+        "personality": [
+          "여유로움",
+          "집요함",
+          "웃으면서 협박함"
+        ],
+        "goals": [
+          "물 사용권을 사들여 상단에 넘기기"
+        ],
+        "fears": [
+          "계약에 실패해 상단에서 버려지는 것"
+        ],
+        "secret": {
+          "text": "상단은 이미 하류 정거장 세 곳의 물을 사들였다.",
+          "revealed_by": {
+            "trust_gte": 35
+          }
+        },
+        "supports_routes": [
+          "C"
+        ],
+        "opposes_routes": [
+          "B"
+        ],
+        "initial_trust": 0,
+        "asset_tag": "smuggler_male",
+        "intro_text": "npc.bar.intro"
+      },
+      {
+        "id": "dami",
+        "name": "다미",
+        "age": 11,
+        "role": "물 배달 소녀",
+        "location": "oasis",
+        "personality": [
+          "씩씩함",
+          "눈치 빠름",
+          "비밀을 잘 지킴"
+        ],
+        "goals": [
+          "아침마다 우물가에서 만나는 낙타 '모래'를 지키기"
+        ],
+        "fears": [
+          "우물이 말라 마을이 이사 가는 것"
+        ],
+        "secret": {
+          "text": "혼자만 아는 오래된 지하 수로 입구가 있다.",
+          "revealed_by": {
+            "trust_gte": 20
+          }
+        },
+        "supports_routes": [
+          "D"
+        ],
+        "opposes_routes": [
+          "A"
+        ],
+        "initial_trust": 10,
+        "asset_tag": "child_female",
+        "intro_text": "npc.dami.intro"
+      }
+    ],
+    "conflict": {
+      "question": "물을 늘리려고 오아시스의 뿌리 밑을 뚫어도 되는가",
+      "clock": {
+        "var": "heart_days_left",
+        "start": 32
+      },
+      "hidden_axis": "관리인이 수질 검사 결과를 고쳐 온 이유",
+      "meeting": {
+        "day": 24,
+        "tie_break_npc": "hasan"
+      }
+    },
+    "clues": [
+      {
+        "id": "aquifer_map",
+        "location": "water_tower",
+        "requires": [
+          {
+            "kind": "trust",
+            "npc": "seorim",
+            "gte": 20
+          }
+        ],
+        "text_id": "clue.aquifer_map"
+      },
+      {
+        "id": "lab_report",
+        "location": "sand_station",
+        "requires": [
+          {
+            "kind": "trust",
+            "npc": "hasan",
+            "gte": 15
+          }
+        ],
+        "text_id": "clue.lab_report"
+      },
+      {
+        "id": "old_channel",
+        "location": "oasis",
+        "requires": [
+          {
+            "kind": "trust",
+            "npc": "dami",
+            "gte": 15
+          },
+          {
+            "kind": "clue",
+            "id": "aquifer_map"
+          }
+        ],
+        "text_id": "clue.old_channel"
+      }
+    ],
+    "routes": [
+      {
+        "id": "A",
+        "name": "대수층 시추",
+        "requires": [
+          {
+            "kind": "trust",
+            "npc": "seorim",
+            "gte": 30
+          },
+          {
+            "kind": "clue",
+            "id": "aquifer_map"
+          }
+        ],
+        "effects": [
+          {
+            "kind": "set",
+            "var": "ending_route",
+            "value": "A"
+          },
+          {
+            "kind": "set",
+            "var": "heart_output",
+            "value": 100
+          },
+          {
+            "kind": "set",
+            "var": "forest_health",
+            "value": 30
+          },
+          {
+            "kind": "set",
+            "var": "crystal_owner",
+            "value": "village"
+          },
+          {
+            "kind": "npc_status",
+            "npc": "nagyeong",
+            "status": "left_village"
+          },
+          {
+            "kind": "trust",
+            "npc": "seorim",
+            "delta": 20
+          },
+          {
+            "kind": "trust",
+            "npc": "dami",
+            "delta": -25
+          }
+        ],
+        "epilogue_text_id": "epi.route_a"
+      },
+      {
+        "id": "B",
+        "name": "배급제와 오아시스 보호",
+        "requires": [
+          {
+            "kind": "trust",
+            "npc": "nagyeong",
+            "gte": 25
+          },
+          {
+            "kind": "trust",
+            "npc": "hasan",
+            "gte": 20
+          }
+        ],
+        "effects": [
+          {
+            "kind": "set",
+            "var": "ending_route",
+            "value": "B"
+          },
+          {
+            "kind": "set",
+            "var": "heart_output",
+            "value": 45
+          },
+          {
+            "kind": "set",
+            "var": "forest_health",
+            "value": 100
+          },
+          {
+            "kind": "set",
+            "var": "crystal_owner",
+            "value": "none"
+          },
+          {
+            "kind": "npc_status",
+            "npc": "bar",
+            "status": "left_village"
+          },
+          {
+            "kind": "trust",
+            "npc": "nagyeong",
+            "delta": 20
+          },
+          {
+            "kind": "trust",
+            "npc": "hasan",
+            "delta": 10
+          }
+        ],
+        "epilogue_text_id": "epi.route_b"
+      },
+      {
+        "id": "C",
+        "name": "상단과 물 사용권 계약",
+        "requires": [
+          {
+            "kind": "trust",
+            "npc": "bar",
+            "gte": 30
+          }
+        ],
+        "effects": [
+          {
+            "kind": "set",
+            "var": "ending_route",
+            "value": "C"
+          },
+          {
+            "kind": "set",
+            "var": "heart_output",
+            "value": 70
+          },
+          {
+            "kind": "set",
+            "var": "forest_health",
+            "value": 60
+          },
+          {
+            "kind": "set",
+            "var": "crystal_owner",
+            "value": "vex"
+          },
+          {
+            "kind": "set",
+            "var": "planet_owner",
+            "value": "company"
+          },
+          {
+            "kind": "npc_status",
+            "npc": "nagyeong",
+            "status": "left_village"
+          },
+          {
+            "kind": "trust",
+            "npc": "bar",
+            "delta": 15
+          },
+          {
+            "kind": "trust",
+            "npc": "hasan",
+            "delta": -30
+          }
+        ],
+        "epilogue_text_id": "epi.route_c"
+      },
+      {
+        "id": "D",
+        "name": "옛 수로 개통",
+        "requires": [
+          {
+            "kind": "clue",
+            "id": "old_channel"
+          },
+          {
+            "kind": "clue",
+            "id": "lab_report"
+          }
+        ],
+        "effects": [
+          {
+            "kind": "set",
+            "var": "ending_route",
+            "value": "D"
+          },
+          {
+            "kind": "set",
+            "var": "elder_secret_public",
+            "value": true
+          },
+          {
+            "kind": "set",
+            "var": "heart_output",
+            "value": 85
+          },
+          {
+            "kind": "set",
+            "var": "forest_health",
+            "value": 85
+          },
+          {
+            "kind": "set",
+            "var": "planet_owner",
+            "value": "village"
+          },
+          {
+            "kind": "npc_status",
+            "npc": "bar",
+            "status": "fled"
+          },
+          {
+            "kind": "trust",
+            "npc": "hasan",
+            "delta": -35
+          },
+          {
+            "kind": "trust",
+            "npc": "dami",
+            "delta": 20
+          }
+        ],
+        "epilogue_text_id": "epi.route_d"
+      },
+      {
+        "id": "A_bad",
+        "name": "합의 실패",
+        "requires": [],
+        "effects": [
+          {
+            "kind": "set",
+            "var": "ending_route",
+            "value": "A_bad"
+          },
+          {
+            "kind": "set",
+            "var": "heart_output",
+            "value": 80
+          },
+          {
+            "kind": "set",
+            "var": "forest_health",
+            "value": 15
+          },
+          {
+            "kind": "set",
+            "var": "crystal_owner",
+            "value": "none"
+          },
+          {
+            "kind": "npc_status",
+            "npc": "nagyeong",
+            "status": "left_village"
+          },
+          {
+            "kind": "trust",
+            "npc": "seorim",
+            "delta": -10
+          },
+          {
+            "kind": "trust",
+            "npc": "dami",
+            "delta": -30
+          }
+        ],
+        "epilogue_text_id": "epi.route_a_bad",
+        "fallback": true
+      }
+    ]
+  },
+  "texts": {
+    "npc.hasan.intro": "어서 오게. 이 정거장에서는 물 한 컵도 이름이 붙어 있어. 아껴 마시게나.",
+    "npc.hasan.intro.warm": "자네가 오면 마을이 조금 조용해지는 것 같아. 앉게, 대추차가 있네.",
+    "npc.hasan.intro.close": "…나는 오래전에 한 가지 거짓말을 했네. 자네가 들어 준다면 짐이 좀 가벼워질 것 같아.",
+    "npc.seorim.intro": "탑 상태요? 말하자면 길고 좋은 소식은 없어요. 도울 게 아니면 방해는 말아 줘요.",
+    "npc.seorim.intro.warm": "당신은 쓸데없는 훈수는 안 두네요. 필터 교체하는 거, 한번 보실래요?",
+    "npc.seorim.intro.close": "대수층 위치를 알아요. 오아시스 뿌리 밑… 말 안 했던 건, 말하면 제가 뭘 할지 알아서였어요.",
+    "npc.nagyeong.intro": "뿌리를 밟지 마세요. 저 밑에서 이곳 전체를 붙들고 있으니까요.",
+    "npc.nagyeong.intro.warm": "오늘은 이슬이 맺혔어요. 같이 걸을래요? 말은 안 해도 괜찮아요.",
+    "npc.nagyeong.intro.close": "사실 몰래 물을 나눠 주고 있어요. 들키면 쫓겨나겠죠. 그래도 아이들이 먼저예요.",
+    "npc.bar.intro": "새 얼굴이군요. 이곳에 필요한 건 많고 제 상단은 풍족합니다. 거래는 언제나 환영이죠.",
+    "npc.bar.intro.warm": "또 뵙네요. 같은 편이 되면 값이 훨씬 좋아진다는 걸 아시죠?",
+    "npc.bar.intro.close": "하류 정거장 세 곳은 이미 우리 소유입니다. 이 얘기를 한 건 당신이 처음이에요.",
+    "npc.dami.intro": "물 배달이요? 제가 제일 빨라요! 낙타 '모래'랑 하루 열두 번도 가요.",
+    "npc.dami.intro.warm": "언니, 아니 오빠? 아무튼! 우물가에 같이 가요, 모래가 인사하고 싶대요.",
+    "npc.dami.intro.close": "비밀인데요, 우물 뒤에 오래된 수로가 있어요. 아무한테도 말 안 했는데 보여 줄게요.",
+    "clue.aquifer_map": "대수층 지도: 가장 굵은 물줄기가 오아시스 뿌리 바로 아래를 지난다.",
+    "clue.lab_report": "원본 수질 보고서: 오염도는 공지된 수치의 세 배이며 서명란은 지워져 있다.",
+    "clue.old_channel": "옛 수로 벽화: 정거장 밑을 지나 서쪽 협곡 샘에 닿는 길이 그려져 있다.",
+    "epi.route_a": "정수 탑은 두 배로 돌아가고 우물가에 줄이 사라졌다. 오아시스는 말라 가고 나경은 짐을 쌌다. 다미는 한동안 우물가에 나오지 않았다.",
+    "epi.route_b": "배급표 앞에 긴 줄이 섰고 불평도 많았지만 오아시스는 푸르게 남았다. 바르는 상단으로 돌아갔고 나경과 다미가 뿌리를 만지는 장면으로 끝난다.",
+    "epi.route_c": "정거장은 상단의 물 사용권 아래 놓였다. 물은 넉넉해졌지만 값이 붙었고 나경은 오아시스를 떠났다. 하산은 오래도록 창가에서 내려다보았다.",
+    "epi.route_d": "다미가 안내한 옛 수로가 열려 협곡의 물이 정거장에 닿았다. 하산은 보고서를 고친 사실을 사람들 앞에서 인정했고, 바르는 밤사이 떠났다. 관리인 자리는 새로 뽑기로 했다.",
+    "epi.route_a_bad": "합의하지 못한 서림이 혼자 시추를 강행해 오아시스가 크게 상했다. 나경은 떠났고 다미는 화가 나 말도 하지 않는다. 물은 늘었지만 아무도 기뻐하지 않는다."
+  }
+}
