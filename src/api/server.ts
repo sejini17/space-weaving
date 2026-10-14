@@ -65,6 +65,10 @@ export function createApi(pool: Pool, grammar: Grammar = loadGrammar(), opts: { 
     if (parts[0] === "strategy") {
       const r = await strategyRoute(pool, strategyScenarios, m, url.pathname, () => readBody(req));
       if (r) {
+        if (r.js !== undefined) {
+          res.writeHead(r.status, { "content-type": "application/javascript; charset=utf-8" });
+          return void res.end(r.js);
+        }
         if (r.html !== undefined) {
           res.writeHead(r.status, { "content-type": "text/html; charset=utf-8" });
           return void res.end(r.html);

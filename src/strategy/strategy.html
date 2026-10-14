@@ -1,105 +1,170 @@
 <!doctype html>
-<html lang="ko">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>정착지 운영 - 전략 시뮬</title>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>얼음 행성 - 정착지 운영</title>
 <style>
-  :root { --bg:#0e1420; --panel:#17202f; --fg:#e6ecf5; --muted:#8a97ab; --line:#2a3750; --accent:#5aa2ff; --ok:#4ade80; --bad:#f87171; --warn:#fbbf24; }
-  * { box-sizing: border-box; }
-  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--fg); }
-  main { max-width: 860px; margin: 0 auto; padding: 14px; }
-  h1 { font-size: 20px; margin: 0 0 2px; } h2 { font-size: 15px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
-  a { color: var(--accent); } .muted { color: var(--muted); font-size: 13px; }
+  main { max-width: 900px; margin: 0 auto; padding: 14px; } h1 { font-size: 20px; margin: 0; } h2 { font-size: 15px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
-  .res { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-  .res div { text-align: center; } .res b { display: block; font-size: 22px; } .res span { font-size: 12px; color: var(--muted); }
-  .bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin-top: 6px; } .bar i { display: block; height: 100%; background: var(--accent); }
-  .base { display: flex; flex-wrap: wrap; gap: 6px; min-height: 44px; font-size: 26px; }
-  .base span { background: #0b111c; border: 1px solid var(--line); border-radius: 8px; padding: 2px 6px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
-  button { font: inherit; color: var(--fg); background: #0b111c; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer; text-align: left; }
-  button:hover:not(:disabled) { border-color: var(--accent); } button:disabled { opacity: .45; cursor: default; }
-  button.primary { background: var(--accent); color: #04101f; border-color: var(--accent); font-weight: 700; text-align: center; }
-  .cost { font-size: 12px; color: var(--muted); display: block; }
-  .waves { display: flex; gap: 6px; flex-wrap: wrap; } .wave { font-size: 13px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; }
-  .wave.next { border-color: var(--warn); color: var(--warn); } .wave.done { opacity: .4; }
-  #log p { margin: 4px 0; } .err { color: var(--bad); } .good { color: var(--ok); } .warn { color: var(--warn); }
-  .modal { border-color: var(--warn); } .end { text-align: center; } .end h2 { color: var(--fg); font-size: 22px; }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-</style>
-</head>
-<body>
+  .res { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } .res div { text-align: center; } .res b { display: block; font-size: 24px; transition: color .3s; } .res span { font-size: 12px; color: var(--muted); }
+  .res b.up { color: var(--ok); } .res b.down { color: var(--bad); }
+  .bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin-top: 6px; } .bar i { display: block; height: 100%; background: var(--accent); transition: width .8s; }
+  .stage { position: relative; border-radius: 12px; overflow: hidden; margin-bottom: 12px; border: 1px solid var(--line); } .stage canvas { display: block; width: 100%; height: auto; }
+  .banner { position: absolute; left: 50%; top: 18%; transform: translate(-50%, 0); background: #0b111cdd; border: 1px solid var(--warn); border-radius: 10px; padding: 10px 18px; font-size: 18px; font-weight: 700; opacity: 0; pointer-events: none; text-align: center; max-width: 90%; }
+  .banner.show { animation: pop 1.3s both; } .banner.bad { border-color: var(--bad); color: var(--bad); } .banner.good { border-color: var(--ok); color: var(--ok); }
+  @keyframes pop { 0% { opacity: 0; transform: translate(-50%, 20px) scale(.8); } 12% { opacity: 1; transform: translate(-50%, 0) scale(1.05); } 20% { transform: translate(-50%, 0) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -14px); } }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; } .cost { font-size: 12px; color: var(--muted); display: block; }
+  .waves { display: flex; gap: 6px; flex-wrap: wrap; } .wave { font-size: 13px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; } .wave.next { border-color: var(--warn); color: var(--warn); animation: pulse 1.4s infinite; } .wave.done { opacity: .4; }
+  @keyframes pulse { 50% { box-shadow: 0 0 12px var(--warn); } }
+  #log p { margin: 4px 0; } .modal { border-color: var(--warn); animation: fadein .4s both; } .end { text-align: center; } .end h2 { color: var(--fg); font-size: 22px; }
+  .ap i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); margin-right: 3px; transition: transform .2s, opacity .2s; } .ap i.off { opacity: .2; transform: scale(.6); }
+</style></head>
+<body><script src="/strategy/common.js"></script>
 <main id="app"><p class="muted">불러오는 중…</p></main>
 <script>
 const $app = document.getElementById("app");
-const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (k === "class") e.className = v; else if (k === "onclick") e.onclick = v; else if (k === "disabled") e.disabled = !!v; else e.setAttribute(k, v); } for (const c of kids.flat()) if (c != null) e.append(c.nodeType ? c : document.createTextNode(String(c))); return e; };
-const api = async (path, opts) => { const r = await fetch(path, opts); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; };
-const post = (path, body) => api(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 const RES = { food: "🍞 식량", energy: "⚡ 에너지", ore: "🪨 광석" };
 const costText = (c) => Object.entries(c).map(([k, v]) => `${RES[k].split(" ")[0]}${v}`).join(" ") || "무료";
 
-let game = null, lines = [], error = "";
+/* ---------- 기지 장면(캔버스) ---------- */
+const W = 860, H = 260, GROUND = 205, SLOT = 46;
+const Scene = (() => {
+  const cv = el("canvas", { width: W, height: H }), g = cv.getContext("2d"), banner = el("div", { class: "banner" });
+  const stage = el("div", { class: "stage" }, cv, banner);
+  let blds = [], people = [], parts = [], floats = [], enemies = [], beams = [], scouts = [], shake = 0, flash = null, progress = 0, alert = 0, theme = null;
+  const snow = Array.from({ length: 70 }, () => ({ x: Math.random() * W, y: Math.random() * H, s: 12 + Math.random() * 30, r: Math.random() * 2 + .5 }));
+  const stars = Array.from({ length: 50 }, () => ({ x: Math.random() * W, y: Math.random() * 120, p: Math.random() * 6 }));
+  const edge = () => 60 + blds.length * SLOT + 20;
+  const bx = (i) => 60 + i * SLOT;
+  const burst = (x, y, color, n = 14, sp = 140) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = Math.random() * sp; parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, life: .5 + Math.random() * .5, t: 0, c: color, r: 2 + Math.random() * 3 }); } };
+  const float = (text, x, y, color = "#fff") => floats.push({ text, x, y, t: 0, color });
+  const say = (text, cls = "") => { banner.className = "banner"; void banner.offsetWidth; banner.textContent = text; banner.className = "banner show " + cls; };
+  function sync(st, s) {
+    const want = {}; for (const [id, n] of Object.entries(st.buildings)) want[id] = n;
+    const have = {}; for (const b of blds) have[b.id] = (have[b.id] || 0) + 1;
+    for (const [id, n] of Object.entries(want)) { let c = have[id] || 0; while (c < n) { blds.push({ id, icon: s.buildings[id].icon, def: s.buildings[id].defense || 0, x: 0, y: -140, vy: 0, fresh: true, newb: c > 0 || Object.keys(have).length > 0 || true }); c++; } }
+    for (const id of Object.keys(have)) { let c = have[id]; while (c > (want[id] || 0)) { const i = blds.map((b) => b.id).lastIndexOf(id); const b = blds[i]; burst(bx(i) + 17, GROUND - 14, "#ffae42", 26, 220); Snd.sfx.boom(); blds.splice(i, 1); c--; } }
+    blds.forEach((b, i) => { if (b.fresh && b.x === 0) b.x = bx(i); });
+    const wantPeople = Math.min(24, st.pop); while (people.length < wantPeople) people.push({ x: 40 + Math.random() * 300, dir: Math.random() < .5 ? -1 : 1, sp: 8 + Math.random() * 14, t: 0 });
+    while (people.length > wantPeople) people.pop();
+  }
+  function drawSky() {
+    const p = progress, top = [27 + p * 45, 45 - p * 15, 77 - p * 20], bot = [90 + p * 90, 120 - p * 40, 160 - p * 60];
+    const gr = g.createLinearGradient(0, 0, 0, GROUND); gr.addColorStop(0, `rgb(${top.map(Math.round)})`); gr.addColorStop(1, `rgb(${bot.map(Math.round)})`); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    const now = performance.now(); g.fillStyle = "#fff"; for (const s of stars) { g.globalAlpha = (.3 + .7 * Math.abs(Math.sin(now / 700 + s.p))) * (0.3 + p * .7); g.fillRect(s.x, s.y, 1.6, 1.6); } g.globalAlpha = 1;
+    g.fillStyle = "#cfe3f5"; g.beginPath(); g.moveTo(0, GROUND); for (let x = 0; x <= W; x += 40) g.lineTo(x, GROUND - 30 - 26 * Math.abs(Math.sin(x * .013 + 1))); g.lineTo(W, GROUND); g.fill();
+    g.fillStyle = "#e8f3fb"; g.fillRect(0, GROUND, W, H - GROUND); g.fillStyle = "#b9d3e8"; g.fillRect(0, GROUND + 18, W, 2);
+  }
+  let last = 0;
+  function frame(t) {
+    const dt = Math.min(.05, (t - last) / 1000 || 0); last = t;
+    g.save(); if (shake > 0) { shake = Math.max(0, shake - dt * 14); g.translate((Math.random() - .5) * shake * 2, (Math.random() - .5) * shake * 2); }
+    drawSky();
+    for (const s of snow) { s.y += s.s * dt; s.x -= s.s * dt * .3; if (s.y > H) { s.y = 0; s.x = Math.random() * W; } if (s.x < 0) s.x = W; g.fillStyle = "#fffc"; g.fillRect(s.x, s.y, s.r, s.r); }
+    g.font = "34px serif"; g.textBaseline = "alphabetic";
+    blds.forEach((b, i) => { const tx = bx(i); b.x += (tx - b.x) * Math.min(1, dt * 8);
+      if (b.fresh) { b.vy += 900 * dt; b.y += b.vy * dt; if (b.y >= GROUND - 6) { b.y = GROUND - 6; if (b.vy > 160) { b.vy = -b.vy * .35; Snd.sfx.build(); burst(b.x + 17, GROUND, "#fff", 10, 90); shake = Math.max(shake, 2); } else { b.fresh = false; b.vy = 0; } } } else b.y = GROUND - 6;
+      g.fillStyle = "#0004"; g.beginPath(); g.ellipse(b.x + 17, GROUND + 2, 18, 4, 0, 0, 6.28); g.fill(); g.fillStyle = "#000"; g.fillText(b.icon, b.x, b.y); });
+    for (const p of people) { p.t += dt; p.x += p.dir * p.sp * dt; if (p.x < 30 || p.x > Math.max(120, edge() + 30)) p.dir *= -1; const bob = Math.abs(Math.sin(p.t * 8)) * 3; g.fillStyle = "#222"; g.fillRect(p.x, GROUND + 6 - bob, 5, 9); g.fillStyle = "#e8b88a"; g.fillRect(p.x, GROUND + 1 - bob, 5, 5); }
+    for (const sc of scouts) { sc.t += dt; const k = sc.t / sc.dur, x = 60 + (W - 160) * Math.sin(Math.min(1, k) * Math.PI), y = 80 - 40 * Math.sin(Math.min(1, k) * Math.PI); g.font = "28px serif"; g.fillText("🛸", x, y); if (Math.random() < .5) parts.push({ x: x + 14, y: y + 10, vx: -20, vy: 20, life: .6, t: 0, c: "#9cf", r: 2 }); }
+    scouts = scouts.filter((s) => s.t < s.dur);
+    g.font = "28px serif";
+    for (const e of enemies) { e.x -= e.sp * dt; e.wob = (e.wob || 0) + dt * 10; g.fillStyle = "#000"; g.fillText("👾", e.x, GROUND - 4 + Math.sin(e.wob) * 4);
+      if (e.fate === "die" && e.x <= e.dieX) { e.dead = true; const src = blds.filter((b) => b.def); const o = src.length ? src[Math.floor(Math.random() * src.length)] : null; beams.push({ x1: o ? o.x + 17 : edge(), y1: GROUND - 30, x2: e.x + 14, y2: GROUND - 14, t: 0 }); Snd.sfx.laser(); burst(e.x + 14, GROUND - 14, "#7dff9b", 14); setTimeout(() => Snd.sfx.hit(), 80); }
+      else if (e.fate === "leak" && e.x <= edge() - 10) { e.dead = true; burst(e.x, GROUND - 14, "#ff5a3d", 24, 200); shake = 9; flash = { c: "255,60,40", t: 0 }; Snd.sfx.hurt(); } }
+    enemies = enemies.filter((e) => !e.dead);
+    for (const b of beams) { b.t += dt; g.strokeStyle = `rgba(130,255,170,${1 - b.t * 4})`; g.lineWidth = 3; g.beginPath(); g.moveTo(b.x1, b.y1); g.lineTo(b.x2, b.y2); g.stroke(); } beams = beams.filter((b) => b.t < .25);
+    for (const p of parts) { p.t += dt; p.vy += 260 * dt; p.x += p.vx * dt; p.y += p.vy * dt; g.globalAlpha = Math.max(0, 1 - p.t / p.life); g.fillStyle = p.c; g.fillRect(p.x, p.y, p.r, p.r); } g.globalAlpha = 1; parts = parts.filter((p) => p.t < p.life);
+    g.font = "bold 18px system-ui"; for (const f of floats) { f.t += dt; g.globalAlpha = Math.max(0, 1 - f.t / 1.4); g.fillStyle = "#000"; g.fillText(f.text, f.x + 1, f.y - f.t * 40 + 1); g.fillStyle = f.color; g.fillText(f.text, f.x, f.y - f.t * 40); } g.globalAlpha = 1; floats = floats.filter((f) => f.t < 1.4);
+    if (alert > 0) { g.fillStyle = `rgba(255,40,20,${.12 + .1 * Math.sin(t / 120)})`; g.fillRect(0, 0, W, H); }
+    if (flash) { flash.t += dt; g.fillStyle = `rgba(${flash.c},${Math.max(0, .45 - flash.t * 1.2)})`; g.fillRect(0, 0, W, H); if (flash.t > .4) flash = null; }
+    g.restore(); requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  return {
+    stage, sync, float, say, burst, edge, setProgress: (p) => { progress = Math.min(1, Math.max(0, p)); }, flashColor: (c) => { flash = { c, t: 0 }; }, shake: (n) => { shake = n; },
+    scout: (dur = 1.6) => { scouts.push({ t: 0, dur }); Snd.sfx.dash(); return sleep(dur * 1000); },
+    async wave(step) {
+      const n = Math.max(4, Math.min(14, Math.ceil(step.strength / 3))), kill = Math.round(n * Math.min(1, step.defense / step.strength));
+      const fates = Array.from({ length: n }, (_, i) => (i < kill ? "die" : "leak")).sort(() => Math.random() - .5);
+      alert = 1; Snd.sfx.alarm(); say(`⚠ ${step.name} 접근! (방어 ${step.defense} / 강도 ${step.strength})`, "bad"); await sleep(1100);
+      const lo = edge() + 90, hi = W - 220;
+      fates.forEach((f, i) => enemies.push({ x: W + 20 + i * 38, sp: 95 + Math.random() * 40, fate: f, dieX: lo + Math.random() * Math.max(10, hi - lo) }));
+      while (enemies.length) await sleep(100);
+      alert = 0; await sleep(300);
+      if (!step.lost) { say("🛡 습격 격퇴!", "good"); Snd.sfx.win(); } else { say(`💥 피해! 인구 -${step.lost}${step.razed ? " · 건물 파괴" : ""}`, "bad"); float(`-${step.lost} 👥`, edge(), GROUND - 60, "#ff6b6b"); }
+      await sleep(1000);
+    },
+  };
+})();
 
-async function start(scenario_id) { game = await post("/strategy/games", { scenario_id }); lines = [game.scenario.premise]; history.replaceState(null, "", "#" + game.id); render(); }
+/* ---------- 게임 상태/렌더 ---------- */
+let game = null, lines = [], error = "", busy = false;
+const shown = { food: 0, energy: 0, ore: 0, pop: 0 };
+async function start() { game = await post("/strategy/games", { scenario_id: "ice-outpost" }); shown.food = game.state.res.food; shown.energy = game.state.res.energy; shown.ore = game.state.res.ore; shown.pop = game.state.pop; lines = [game.scenario.premise]; history.replaceState(null, "", "#" + game.id); enter(); }
+function enter() { Snd.music("ice"); Scene.sync(game.state, game.scenario); Scene.setProgress((game.state.turn - 1) / game.scenario.turns); render(); }
+
 async function act(body) {
-  error = "";
+  if (busy) return; error = ""; busy = true; Snd.sfx.click(); render();
   try {
-    const turnBefore = game.state.turn;
-    const r = await post(`/strategy/games/${game.id}/act`, body);
-    const add = body.type === "end_turn" ? [`— 턴 ${turnBefore} 종료`, ...r.state.report] : [r.text];
-    lines = add.concat(lines).slice(0, 40);
-    game = r;
+    const before = game; const r = await post(`/strategy/games/${game.id}/act`, body);
+    if (body.type === "end_turn") await playTurn(before, r); else await playAction(body, before, r);
+    game = r; lines = (body.type === "end_turn" ? [`— 턴 ${before.state.turn} 종료`, ...r.state.report] : [r.text]).concat(lines).slice(0, 40);
   } catch (e) { error = e.message; }
-  render();
+  busy = false; Scene.sync(game.state, game.scenario); Scene.setProgress((game.state.turn - 1) / game.scenario.turns); render();
+  if (game.state.status !== "playing") { Scene.say(game.state.status === "won" ? "🎉 정착 성공!" : "💀 정착지 괴멸", game.state.status === "won" ? "good" : "bad"); game.state.status === "won" ? Snd.sfx.win() : Snd.sfx.lose(); }
 }
-
-function home(list) {
-  $app.replaceChildren(
-    el("h1", {}, "정착지 운영"), el("p", { class: "muted" }, "턴제 전략 시뮬 · ", el("a", { href: "/" }, "← 시나리오 대화 모드")),
-    ...list.map((s) => el("div", { class: "panel" }, el("h2", {}, s.title), el("p", {}, s.premise), el("p", { class: "muted" }, `${s.turns}턴`), el("button", { class: "primary", onclick: () => start(s.scenario_id) }, "시작"))));
+async function playAction(body, before, r) {
+  if (body.type === "build") { game = r; Scene.sync(r.state, r.scenario); await sleep(900); Snd.sfx.coin(); }
+  else if (body.type === "scavenge") { await Scene.scout(); Scene.say(r.text, /잃|사망|돌아오지/.test(r.text) ? "bad" : "good"); Snd.sfx[/잃|사망|돌아오지/.test(r.text) ? "hurt" : "coin"](); await sleep(900); }
+  else if (body.type === "fortify") { Scene.burst(Scene.edge(), 190, "#9ad", 20, 120); Snd.sfx.build(); Scene.say("🧱 바리케이드 설치"); await sleep(700); }
+  else if (body.type === "choose") { Scene.say(r.text.slice(0, 60)); Snd.sfx.pop(); await sleep(900); }
+}
+async function playTurn(before, r) {
+  Scene.say(`턴 ${before.state.turn} 진행…`); Scene.setProgress(before.state.turn / before.scenario.turns); await sleep(600);
+  for (const st of r.steps) {
+    if (st.kind === "produce") { ["food", "energy", "ore"].forEach((k, i) => { const v = st[k]; if (v) Scene.float(`${RES[k].split(" ")[0]} ${v > 0 ? "+" : ""}${v}`, 90 + i * 130, 70, v > 0 ? "#4ade80" : "#ff6b6b"); }); Snd.sfx.coin(); await sleep(1100); }
+    else if (st.kind === "blackout") { Scene.flashColor("40,80,255"); Snd.sfx.hurt(); Scene.say("⚡ 정전!", "bad"); await sleep(1000); }
+    else if (st.kind === "famine") { Scene.flashColor("255,60,40"); Scene.float(`-${st.lost} 👥`, 300, 120, "#ff6b6b"); Snd.sfx.hurt(); Scene.say(`🍞 기아! 인구 -${st.lost}`, "bad"); await sleep(1100); }
+    else if (st.kind === "growth") { Scene.float("+1 👥", 300, 120, "#4ade80"); Snd.sfx.pop(); await sleep(700); }
+    else if (st.kind === "event") { Scene.say(`📣 ${st.name}`); Snd.sfx.pop(); await sleep(1400); }
+    else if (st.kind === "decision") { Scene.say(`❓ ${st.name}`); Snd.sfx.alarm(); await sleep(1000); }
+    else if (st.kind === "wave") { Scene.sync(game.state, game.scenario); await Scene.wave(st); Scene.sync(r.state, r.scenario); }
+  }
 }
 
 function render() {
-  const { state: st, scenario: s, derived: d } = game;
-  const playing = st.status === "playing";
-  const out = [];
-  out.push(el("div", { class: "row" }, el("h1", {}, s.title), el("span", { class: "muted" }, "· ", el("a", { href: "#", onclick: (e) => { e.preventDefault(); location.hash = ""; init(); } }, "처음으로"))));
+  const { state: st, scenario: s, derived: d } = game; const out = [];
+  out.push(el("div", { class: "row" }, el("h1", {}, s.title), el("span", { class: "muted" }, "· ", el("a", { href: "/strategy" }, "← 행성 선택"), " · ", el("a", { href: "#", onclick: (e) => { e.preventDefault(); if (!busy) start(); } }, "새 게임 (새 시드)"))));
+  out.push(el("p", { class: "muted" }, s.premise));
   out.push(el("div", { class: "panel" },
-    el("div", { class: "row" }, el("b", {}, `턴 ${Math.min(st.turn, s.turns)} / ${s.turns}`), el("span", { class: "muted" }, `행동력 ${"●".repeat(st.ap)}${"○".repeat(s.ap_per_turn - st.ap)}`)),
+    el("div", { class: "row" }, el("b", {}, `턴 ${Math.min(st.turn, s.turns)} / ${s.turns}`), el("span", { class: "ap" }, ...Array.from({ length: s.ap_per_turn }, (_, i) => el("i", { class: i < st.ap ? "" : "off" })))),
     el("div", { class: "bar" }, el("i", { style: `width:${Math.min(100, ((st.turn - 1) / s.turns) * 100)}%` }))));
-  out.push(el("div", { class: "panel res" },
-    ...["food", "energy", "ore"].map((k) => el("div", {}, el("b", {}, st.res[k]), el("span", {}, RES[k]))),
-    el("div", {}, el("b", { class: st.pop >= d.housing ? "warn" : "" }, `${st.pop}/${d.housing}`), el("span", {}, "👥 인구/수용"))));
-  const icons = Object.entries(st.buildings).flatMap(([id, n]) => Array.from({ length: n }, () => el("span", { title: s.buildings[id].name }, s.buildings[id].icon)));
-  out.push(el("div", { class: "panel" }, el("h2", {}, `기지 (방어력 ${d.defense}${st.barricade ? ` · 바리케이드 +${st.barricade}` : ""})`), el("div", { class: "base" }, icons.length ? icons : "건물이 없다")));
-  out.push(el("div", { class: "panel" }, el("h2", {}, "습격 예보"), el("div", { class: "waves" }, ...s.waves.map((w) => el("span", { class: "wave" + (w.turn < st.turn ? " done" : d.next_wave && w.turn === d.next_wave.turn ? " next" : "") }, `턴 ${w.turn} · ${w.name} · 강도 ${w.strength}`)))));
-
+  const resEls = {};
+  const mk = (k, label, extra) => { const b = el("b", { class: extra || "" }, shown[k]); resEls[k] = b; return el("div", {}, b, el("span", {}, label)); };
+  out.push(el("div", { class: "panel res" }, mk("food", RES.food), mk("energy", RES.energy), mk("ore", RES.ore), mk("pop", `👥 인구 (수용 ${d.housing})`, st.pop >= d.housing ? "warn" : "")));
+  out.push(Scene.stage);
+  out.push(el("div", { class: "panel" }, el("h2", {}, `방어력 ${d.defense}${st.barricade ? ` (바리케이드 +${st.barricade})` : ""} · 습격 예보`), el("div", { class: "waves" }, ...s.waves.map((w) => el("span", { class: "wave" + (w.turn < st.turn ? " done" : d.next_wave && w.turn === d.next_wave.turn ? " next" : "") }, `턴 ${w.turn} · ${w.name} · 강도 ${w.strength}`)))));
   if (st.status !== "playing") {
-    out.push(el("div", { class: "panel end" }, el("h2", { class: st.status === "won" ? "good" : "err" }, `${st.status === "won" ? "🎉" : "💀"} ${st.ending.title}`), el("p", {}, st.ending.text), el("p", {}, `점수 ${st.ending.score}`), el("button", { class: "primary", onclick: () => start(s.scenario_id) }, "다시 하기")));
+    out.push(el("div", { class: "panel end fade-in" }, el("h2", { class: st.status === "won" ? "good" : "err" }, `${st.status === "won" ? "🎉" : "💀"} ${st.ending.title}`), el("p", {}, st.ending.text), el("p", {}, `점수 ${st.ending.score}`), el("button", { class: "primary", onclick: start }, "다시 하기 (새 시드)")));
   } else if (game.pending) {
-    out.push(el("div", { class: "panel modal" }, el("h2", {}, `⚠ ${game.pending.name}`), el("p", {}, game.pending.text), el("div", { class: "grid" }, ...game.pending.choices.map((c, i) => el("button", { onclick: () => act({ type: "choose", index: i }) }, c)))));
+    out.push(el("div", { class: "panel modal" }, el("h2", {}, `⚠ ${game.pending.name}`), el("p", {}, game.pending.text), el("div", { class: "grid" }, ...game.pending.choices.map((c, i) => el("button", { disabled: busy, onclick: () => act({ type: "choose", index: i }) }, c)))));
   } else {
     const afford = (c) => Object.entries(c).every(([k, v]) => st.res[k] >= v);
     out.push(el("div", { class: "panel" }, el("h2", {}, "건설 (행동력 1)"), el("div", { class: "grid" },
       ...Object.entries(s.buildings).map(([id, b]) => { const full = b.max !== undefined && (st.buildings[id] || 0) >= b.max;
-        return el("button", { disabled: st.ap < 1 || !afford(b.cost) || full, onclick: () => act({ type: "build", building: id }) }, `${b.icon} ${b.name} (${st.buildings[id] || 0})`, el("span", { class: "cost" }, `${costText(b.cost)} — ${b.desc}`)); }))));
+        return el("button", { disabled: busy || st.ap < 1 || !afford(b.cost) || full, onclick: () => act({ type: "build", building: id }) }, `${b.icon} ${b.name} (${st.buildings[id] || 0})`, el("span", { class: "cost" }, `${costText(b.cost)} — ${b.desc}`)); }))));
     out.push(el("div", { class: "panel" }, el("h2", {}, "행동 (행동력 1)"), el("div", { class: "grid" },
-      el("button", { disabled: st.ap < 1, onclick: () => act({ type: "scavenge" }) }, "🔭 정찰", el("span", { class: "cost" }, `광석 ${s.scavenge.ore.join("~")}, 식량 ${s.scavenge.food.join("~")} / 대원 손실 위험`)),
-      el("button", { disabled: st.ap < 1 || st.res.ore < s.barricade.cost_ore, onclick: () => act({ type: "fortify" }) }, "🧱 바리케이드", el("span", { class: "cost" }, `광석${s.barricade.cost_ore} — 다음 습격 방어 +${s.barricade.defense}`)))));
-    out.push(el("button", { class: "primary", onclick: () => act({ type: "end_turn" }) }, "턴 종료 ▶"));
+      el("button", { disabled: busy || st.ap < 1, onclick: () => act({ type: "scavenge" }) }, "🛸 정찰", el("span", { class: "cost" }, `광석 ${s.scavenge.ore.join("~")}, 식량 ${s.scavenge.food.join("~")} / 대원 손실 위험`)),
+      el("button", { disabled: busy || st.ap < 1 || st.res.ore < s.barricade.cost_ore, onclick: () => act({ type: "fortify" }) }, "🧱 바리케이드", el("span", { class: "cost" }, `광석${s.barricade.cost_ore} — 다음 습격 방어 +${s.barricade.defense}`)))));
+    out.push(el("button", { class: "primary", disabled: busy, onclick: () => act({ type: "end_turn" }) }, busy ? "진행 중…" : "턴 종료 ▶"));
   }
   if (error) out.push(el("p", { class: "err" }, error));
   out.push(el("div", { class: "panel", id: "log" }, el("h2", {}, "기록"), ...lines.map((t) => el("p", { class: /^\[습격\]/.test(t) ? "warn" : /^—/.test(t) ? "muted" : "" }, t))));
   $app.replaceChildren(...out);
+  for (const k of Object.keys(resEls)) { const to = k === "pop" ? st.pop : st.res[k], from = shown[k]; if (from === to) continue; shown[k] = to; resEls[k].className = to > from ? "up" : "down"; let i = 0; const n = Math.min(12, Math.abs(to - from)), iv = setInterval(() => { i++; resEls[k].textContent = Math.round(from + ((to - from) * i) / n); if (i >= n) { clearInterval(iv); setTimeout(() => (resEls[k].className = ""), 400); } }, 45); }
 }
 
-async function init() {
+(async function init() {
   const id = location.hash.slice(1);
-  if (id) { try { game = await api(`/strategy/games/${id}`); lines = ["이어서 진행한다."].concat(game.state.report || []); return render(); } catch {} }
-  home(await api("/strategy/scenarios"));
-}
-init();
-</script>
-</body>
-</html>
+  if (id) { try { game = await api(`/strategy/games/${id}`); if (game.scenario.scenario_id === "ice-outpost") { Object.assign(shown, game.state.res, { pop: game.state.pop }); lines = ["이어서 진행한다."].concat(game.state.report || []); return enter(); } } catch {} }
+  start();
+})();
+</script></body></html>

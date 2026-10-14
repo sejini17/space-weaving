@@ -15,8 +15,16 @@ export interface BuildingDef {
 export interface ChoiceDef { label: string; effects: Delta; text: string }
 export interface EventDef { id: string; name: string; text: string; weight?: number; effects?: Delta; turn?: number; choices?: ChoiceDef[] }
 export interface WaveDef { turn: number; name: string; strength: number }
+export interface ColonyVariant {
+  label: string; blurb: string;
+  start?: StrategyScenario["start"]; waves?: WaveDef[]; scavenge?: StrategyScenario["scavenge"]; event_chance?: number; extra_events?: EventDef[];
+}
 export interface StrategyScenario {
   scenario_id: string;
+  planet?: string;
+  mode?: string;
+  style?: string;
+  variants?: ColonyVariant[];
   title: string;
   premise: string;
   turns: number;
@@ -45,6 +53,7 @@ export interface GameState {
   pending: string | null;
   usedEvents: string[];
   report: string[];
+  variant?: number;
   status: "playing" | "won" | "lost";
   ending: { title: string; text: string; score: number } | null;
 }
@@ -74,11 +83,22 @@ export function nextWave(s: StrategyScenario, st: GameState): WaveDef | null {
   return s.waves.find((w) => w.turn >= st.turn) ?? null;
 }
 
-export function newGame(s: StrategyScenario, seed: number): GameState {
+/** 시드로 고른 변형을 시나리오에 덮어쓴다. 변형 내용은 사람이 미리 써둔 JSON이다. */
+export function applyVariant(s: StrategyScenario, idx: number | undefined): StrategyScenario {
+  const v = s.variants?.[idx ?? 0];
+  if (!v) return s;
+  return { ...s, title: `${s.title} · ${v.label}`, premise: `${s.premise} ${v.blurb}`,
+    start: v.start ?? s.start, waves: v.waves ?? s.waves, scavenge: v.scavenge ?? s.scavenge, event_chance: v.event_chance ?? s.event_chance,
+    events: [...s.events, ...(v.extra_events ?? [])] };
+}
+
+export function newGame(base: StrategyScenario, seed: number): GameState {
+  const variant = base.variants?.length ? Math.abs(seed) % base.variants.length : undefined;
+  const s = applyVariant(base, variant);
   return {
     turn: 1, ap: s.ap_per_turn, res: { food: s.start.food, energy: s.start.energy, ore: s.start.ore }, pop: s.start.pop,
     buildings: { ...s.start_buildings }, barricade: 0, rng: seed | 0, pending: null, usedEvents: [], report: ["정착지 운영을 시작한다."],
-    status: "playing", ending: null,
+    status: "playing", ending: null, variant,
   };
 }
 
@@ -157,9 +177,12 @@ function finish(s: StrategyScenario, st: GameState, won: boolean, why: string) {
   st.ending = { title, text: why, score: won ? score : Math.floor(score / 2) };
 }
 
-export function endTurn(s: StrategyScenario, st: GameState) {
+export type Step = { kind: string; text: string; [k: string]: unknown };
+
+export function endTurn(s: StrategyScenario, st: GameState): Step[] {
   requirePlaying(st);
   const log: string[] = [];
+  const steps: Step[] = [];
 
   // 생산·유지비. 에너지가 모자라면 유지비 건물(광산, 포탑)이 이번 턴 멈춘다.
   let eProd = 0, upkeep = 0;
@@ -180,7 +203,8 @@ export function endTurn(s: StrategyScenario, st: GameState) {
   st.res.ore += prod.ore;
   st.res.energy = Math.max(0, st.res.energy + eProd - upkeep);
   log.push(`생산: 식량 +${prod.food}, 에너지 +${eProd - upkeep}, 광석 +${prod.ore}`);
-  if (!powered) log.push("정전! 에너지가 모자라 광산과 포탑이 멈췄다.");
+  steps.push({ kind: "produce", text: log[log.length - 1], food: prod.food, energy: eProd - upkeep, ore: prod.ore });
+  if (!powered) { log.push("정전! 에너지가 모자라 광산과 포탑이 멈췄다."); steps.push({ kind: "blackout", text: log[log.length - 1] }); }
 
   // 식량 소비와 인구 변동.
   st.res.food -= st.pop;
@@ -189,9 +213,11 @@ export function endTurn(s: StrategyScenario, st: GameState) {
     st.res.food = 0;
     st.pop -= lost;
     log.push(`식량 부족으로 ${lost}명이 쓰러졌다.`);
+    steps.push({ kind: "famine", text: log[log.length - 1], lost });
   } else if (st.res.food >= st.pop * s.growth_food_ratio && st.pop < housing(s, st) && st.pop > 0) {
     st.pop += 1;
     log.push("식량이 넉넉해 새 식구가 늘었다 (인구 +1).");
+    steps.push({ kind: "growth", text: log[log.length - 1] });
   }
 
   // 사건: 정해진 턴의 결정 사건이 우선, 없으면 무작위.
@@ -200,6 +226,7 @@ export function endTurn(s: StrategyScenario, st: GameState) {
     st.usedEvents.push(scheduled.id);
     log.push(`[사건] ${scheduled.name}: ${scheduled.text}`);
     st.pending = scheduled.id;
+    steps.push({ kind: "decision", text: log[log.length - 1], name: scheduled.name });
   } else if (next(st) < s.event_chance) {
     const pool = s.events.filter((e) => e.turn === undefined && !e.choices && (e.weight ?? 1) > 0);
     const total = pool.reduce((a, e) => a + (e.weight ?? 1), 0);
@@ -209,6 +236,7 @@ export function endTurn(s: StrategyScenario, st: GameState) {
       const parts: string[] = [];
       apply(st, ev.effects ?? {}, parts);
       log.push(`[사건] ${ev.name}: ${ev.text}${parts.length ? ` (${parts.join(", ")})` : ""}`);
+      steps.push({ kind: "event", text: log[log.length - 1], name: ev.name, effects: ev.effects ?? {} });
     }
   }
 
@@ -217,29 +245,44 @@ export function endTurn(s: StrategyScenario, st: GameState) {
   if (wave) {
     const def = defenseOf(s, st, powered);
     const deficit = Math.max(0, wave.strength - def);
-    if (deficit === 0) log.push(`[습격] ${wave.name} 격퇴! (방어 ${def} ≥ 강도 ${wave.strength})`);
+    if (deficit === 0) { log.push(`[습격] ${wave.name} 격퇴! (방어 ${def} ≥ 강도 ${wave.strength})`); steps.push({ kind: "wave", text: log[log.length - 1], name: wave.name, strength: wave.strength, defense: def, lost: 0, razed: null }); }
     else {
       const lost = Math.min(st.pop, Math.ceil(deficit / 3));
       st.pop -= lost;
       const ids = Object.entries(st.buildings).filter(([, n]) => n > 0).map(([id]) => id);
       let razed = "";
+      let razedId: string | null = null;
       if (ids.length) {
         const id = ids[Math.floor(next(st) * ids.length)];
         st.buildings[id] -= 1;
+        razedId = id;
         razed = ` ${s.buildings[id].name} 하나가 파괴됐다.`;
       }
       log.push(`[습격] ${wave.name}! 방어 ${def} < 강도 ${wave.strength}: 인구 -${lost}.${razed}`);
+      steps.push({ kind: "wave", text: log[log.length - 1], name: wave.name, strength: wave.strength, defense: def, lost, razed: razedId });
     }
     st.barricade = 0;
   }
 
   st.report = log;
-  if (st.pop <= 0) return finish(s, st, false, "마지막 주민이 사라졌다. 정착지는 침묵에 잠겼다.");
+  if (st.pop <= 0) { finish(s, st, false, "마지막 주민이 사라졌다. 정착지는 침묵에 잠겼다."); return steps; }
   st.turn += 1;
   st.ap = s.ap_per_turn;
   if (st.turn > s.turns) {
     if (st.pop >= s.win_min_pop) finish(s, st, true, `${s.turns}턴을 버텨 구조선이 도착했다. 생존자 ${st.pop}명.`);
     else finish(s, st, false, `구조선이 도착했지만 생존자(${st.pop}명)가 너무 적어 정착지를 유지할 수 없다.`);
+  }
+  return steps;
+}
+
+export function colonyAct(s: StrategyScenario, st: GameState, body: any): { text?: string; steps?: Step[] } {
+  switch (body.type) {
+    case "build": return build(s, st, String(body.building));
+    case "scavenge": return scavenge(s, st);
+    case "fortify": return fortify(s, st);
+    case "choose": return choose(s, st, Number(body.index));
+    case "end_turn": return { steps: endTurn(s, st) };
+    default: throw new RuleError("type은 build, scavenge, fortify, choose, end_turn 중 하나여야 한다");
   }
 }
 
