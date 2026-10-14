@@ -233,3 +233,54 @@ export function spendDay(s: Scenario, g: Grammar, st: GameState): MeetingResult 
   if (Number(st.shared[v]) > def.min) return null;
   return resolveMeeting(s, g, st, st.votes ?? {});
 }
+
+export type ApproachKind = "goal" | "fear" | "secret" | "help";
+export const APPROACH_KINDS: ApproachKind[] = ["goal", "fear", "secret", "help"];
+/** 접근별 신뢰도 변화. 비밀 캐묻기는 조건이 안 되면 SECRET_FAIL_TRUST만큼 깎인다. */
+export const APPROACH_GAIN: Record<ApproachKind, number> = { goal: 8, fear: 8, secret: 10, help: 10 };
+export const SECRET_FAIL_TRUST = -5;
+/** 접근이 쓰는 날수. 도와주기는 이틀이 든다. */
+export const APPROACH_DAYS: Record<ApproachKind, number> = { goal: 1, fear: 1, secret: 1, help: 2 };
+
+export interface ApproachResult {
+  npc: string;
+  kind: ApproachKind;
+  /** secret이 아니면 항상 true. 비밀 캐묻기가 조건을 채웠을 때만 true. */
+  ok: boolean;
+  delta: number;
+  trust: number;
+  secret: string | null;
+}
+
+/**
+ * 대화 주제 고르기: goal(목표에 공감), fear(두려움을 달램), secret(비밀을 캐묻는다), help(도와주기).
+ * 같은 접근은 NPC마다 한 번만 효과가 있고, 비밀 캐묻기만 실패하면 신뢰도가 깎이며 다시 시도할 수 있다.
+ * help를 뺀 접근은 대화 잠금을 쓴다(다른 플레이어가 대화 중이면 TalkLockedError).
+ */
+export function approach(s: Scenario, g: Grammar, st: GameState, pid: string, npcId: string, kind: ApproachKind, now: number): ApproachResult {
+  if (!APPROACH_KINDS.includes(kind)) throw new Error(`unknown approach: ${kind}`);
+  const npc = s.npcs.find((n) => n.id === npcId);
+  if (!npc) throw new Error(`unknown npc: ${npcId}`);
+  const p = player(st, pid);
+  if (st.npcStatus[npcId] !== "alive") throw new Error(`${npcId}은(는) 대화할 수 없는 상태다: ${st.npcStatus[npcId]}`);
+  const used = (p.topics ??= {});
+  if ((used[npcId] ?? []).includes(kind)) throw new Error("이미 해 본 이야기다");
+  if (kind !== "help") {
+    const lock = st.locks?.[npcId];
+    if (lock && lock.player !== pid && lock.until > now) throw new TalkLockedError(npcId, lock.player);
+    (st.locks ??= {})[npcId] = { player: pid, until: now + TALK_LOCK_MS };
+  }
+  const before = p.trust[npcId] ?? 0;
+  let ok = true;
+  let secret: string | null = null;
+  if (kind === "secret") {
+    const by = npc.secret.revealed_by;
+    ok = "clue" in by ? p.clues.includes(by.clue) : before >= by.trust_gte;
+    if (ok) secret = npc.secret.text;
+    addTrust(g, st, pid, npcId, ok ? APPROACH_GAIN.secret : SECRET_FAIL_TRUST);
+  } else {
+    addTrust(g, st, pid, npcId, APPROACH_GAIN[kind]);
+  }
+  if (ok) (used[npcId] ??= []).push(kind);
+  return { npc: npcId, kind, ok, delta: (p.trust[npcId] ?? 0) - before, trust: p.trust[npcId] ?? 0, secret };
+}
