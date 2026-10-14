@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createState, endTalk, startTalk, TalkLockedError, TALK_LOCK_MS } from "../src/core/executor.ts";
+import { createState, endTalk, startTalk, TalkLockedError, TALK_LOCK_MS, TALK_TRUST_GAIN, TALK_TRUST_MAX_TALKS } from "../src/core/executor.ts";
 import { loadGrammar } from "../src/core/validate.ts";
 import type { Scenario } from "../src/core/types.ts";
 
@@ -12,42 +12,61 @@ const doyun = "doyun"; // 비밀 조건: 단서 ship_log
 
 test("한 NPC와는 한 번에 한 플레이어만 대화한다", () => {
   const st = fresh();
-  startTalk(s, st, "p1", doyun, 0);
-  assert.throws(() => startTalk(s, st, "p2", doyun, 1000), TalkLockedError);
+  startTalk(s, g, st, "p1", doyun, 0);
+  assert.throws(() => startTalk(s, g, st, "p2", doyun, 1000), TalkLockedError);
   // 다른 NPC는 동시에 대화할 수 있다
-  startTalk(s, st, "p2", s.npcs[1].id, 1000);
+  startTalk(s, g, st, "p2", s.npcs[1].id, 1000);
 });
 
 test("잠금은 만료되거나 해제되면 풀린다", () => {
   const st = fresh();
-  startTalk(s, st, "p1", doyun, 0);
-  startTalk(s, st, "p2", doyun, TALK_LOCK_MS + 1); // 만료
+  startTalk(s, g, st, "p1", doyun, 0);
+  startTalk(s, g, st, "p2", doyun, TALK_LOCK_MS + 1); // 만료
   assert.equal(st.locks![doyun].player, "p2");
   assert.equal(endTalk(st, "p1", doyun), false); // 쥔 사람만 풀 수 있다
   assert.equal(endTalk(st, "p2", doyun), true);
   assert.equal(endTalk(st, "p2", doyun), false);
-  startTalk(s, st, "p1", doyun, 10);
+  startTalk(s, g, st, "p1", doyun, 10);
 });
 
 test("같은 플레이어의 재대화는 잠금 시간만 갱신한다", () => {
   const st = fresh();
-  startTalk(s, st, "p1", doyun, 0);
-  startTalk(s, st, "p1", doyun, 5000);
+  startTalk(s, g, st, "p1", doyun, 0);
+  startTalk(s, g, st, "p1", doyun, 5000);
   assert.equal(st.locks![doyun].until, 5000 + TALK_LOCK_MS);
 });
 
 test("비밀은 조건(단서)을 만족한 플레이어에게만 드러난다", () => {
   const st = fresh();
-  assert.equal(startTalk(s, st, "p1", doyun, 0).secret, null);
+  assert.equal(startTalk(s, g, st, "p1", doyun, 0).secret, null);
   endTalk(st, "p1", doyun);
   st.players.p2.clues.push("ship_log");
-  assert.equal(startTalk(s, st, "p2", doyun, 0).secret, s.npcs.find((n) => n.id === doyun)!.secret.text);
+  assert.equal(startTalk(s, g, st, "p2", doyun, 0).secret, s.npcs.find((n) => n.id === doyun)!.secret.text);
 });
 
 test("없는 NPC나 대화할 수 없는 NPC는 오류", () => {
   const st = fresh();
-  assert.throws(() => startTalk(s, st, "p1", "nobody", 0), /unknown npc/);
-  assert.throws(() => startTalk(s, st, "ghost", doyun, 0), /unknown player/);
+  assert.throws(() => startTalk(s, g, st, "p1", "nobody", 0), /unknown npc/);
+  assert.throws(() => startTalk(s, g, st, "ghost", doyun, 0), /unknown player/);
   st.npcStatus[doyun] = "dead";
-  assert.throws(() => startTalk(s, st, "p1", doyun, 0), /대화할 수 없는/);
+  assert.throws(() => startTalk(s, g, st, "p1", doyun, 0), /대화할 수 없는/);
+});
+
+test("대화할 때마다 신뢰도가 오르고 상한 횟수를 넘으면 오르지 않는다", () => {
+  const st = fresh();
+  const start = st.players.p1.trust.maru;
+  for (let i = 0; i < TALK_TRUST_MAX_TALKS + 2; i++) startTalk(s, g, st, "p1", "maru", i);
+  assert.equal(st.players.p1.trust.maru, start + TALK_TRUST_GAIN * TALK_TRUST_MAX_TALKS);
+  assert.equal(startTalk(s, g, st, "p1", "maru", 99).gained, 0);
+  assert.equal(st.players.p2.trust.maru, start); // 다른 플레이어에는 영향 없음
+});
+
+test("신뢰도 조건 비밀은 대화로 신뢰도가 오른 뒤 드러난다", () => {
+  const npc = s.npcs.find((n) => "trust_gte" in n.secret.revealed_by);
+  if (!npc) return; // 골든 샘플에 해당 NPC가 없으면 건너뜀
+  const need = (npc.secret.revealed_by as { trust_gte: number }).trust_gte;
+  const st = fresh();
+  let secret: string | null = null;
+  for (let i = 0; i < TALK_TRUST_MAX_TALKS; i++) secret = startTalk(s, g, st, "p1", npc.id, i).secret;
+  assert.equal(secret !== null, (npc.initial_trust ?? 0) + TALK_TRUST_GAIN * TALK_TRUST_MAX_TALKS >= need);
 });

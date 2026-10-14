@@ -72,6 +72,8 @@ export interface Grammar {
 export interface PlayerState {
   trust: Record<string, number>;
   clues: string[];
+  /** NPC별 신뢰도를 올린 대화 횟수. 상한을 넘기면 대화해도 신뢰도가 오르지 않는다. */
+  talks?: Record<string, number>;
 }
 
 export interface GameState {
