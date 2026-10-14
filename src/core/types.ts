@@ -1,0 +1,84 @@
+export type Scalar = number | string | boolean;
+
+export type Condition =
+  | { kind: "trust"; npc: string; gte: number }
+  | { kind: "clue"; id: string }
+  | { kind: "var"; name: string; op: "eq" | "ne" | "gte" | "lte"; value: Scalar };
+
+export type Effect =
+  | { kind: "set"; var: string; value: Scalar }
+  | { kind: "add"; var: string; delta: number }
+  | { kind: "npc_status"; npc: string; status: string }
+  | { kind: "trust"; npc: string; delta: number };
+
+export interface Route {
+  id: string;
+  name: string;
+  fallback?: boolean;
+  requires: Condition[];
+  effects: Effect[];
+  epilogue_text_id: string;
+}
+
+export interface Npc {
+  id: string;
+  name: string;
+  age?: number | null;
+  role: string;
+  location: string;
+  personality: string[];
+  goals: string[];
+  fears: string[];
+  secret: { text: string; revealed_by: { clue: string } | { trust_gte: number } };
+  supports_routes: string[];
+  opposes_routes: string[];
+  initial_trust?: number;
+  asset_tag: string;
+  intro_text: string;
+}
+
+export interface Scenario {
+  scenario_id: string;
+  grammar_version: string;
+  premise: string;
+  locations: { id: string; name: string; asset_tag: string }[];
+  npcs: Npc[];
+  conflict: {
+    question: string;
+    clock: { var: string; start: number };
+    hidden_axis: string;
+    meeting: { day: number; tie_break_npc: string };
+  };
+  clues: { id: string; location: string; requires?: Condition[]; text_id: string }[];
+  routes: Route[];
+}
+
+export type VarDef =
+  | { type: "int"; min: number; max: number; init: number; scope: string }
+  | { type: "enum"; values: string[]; init: string; scope: string }
+  | { type: "bool"; init: boolean; scope: string };
+
+export interface Grammar {
+  grammar_version: string;
+  state_vars: Record<string, VarDef>;
+  per_player: { trust: { min: number; max: number; init: number } };
+  effects: string[];
+  conditions: string[];
+  npc_statuses: string[];
+  var_ops: string[];
+  asset_tags: { locations: string[]; characters: string[] };
+}
+
+export interface PlayerState {
+  trust: Record<string, number>;
+  clues: string[];
+}
+
+export interface GameState {
+  shared: Record<string, Scalar>;
+  npcStatus: Record<string, string>;
+  players: Record<string, PlayerState>;
+  route: string | null;
+}
+
+export type ScenarioTexts = Record<string, string>;

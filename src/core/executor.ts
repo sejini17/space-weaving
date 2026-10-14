@@ -1,0 +1,129 @@
+import type { Condition, Effect, GameState, Grammar, Route, Scalar, Scenario } from "./types.ts";
+
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+
+export function createState(s: Scenario, g: Grammar, playerIds: string[]): GameState {
+  const shared: Record<string, Scalar> = {};
+  for (const [name, def] of Object.entries(g.state_vars)) shared[name] = def.init;
+  shared[s.conflict.clock.var] = s.conflict.clock.start;
+  const players: GameState["players"] = {};
+  for (const pid of playerIds) {
+    const trust: Record<string, number> = {};
+    for (const n of s.npcs) trust[n.id] = n.initial_trust ?? g.per_player.trust.init;
+    players[pid] = { trust, clues: [] };
+  }
+  const npcStatus = Object.fromEntries(s.npcs.map((n) => [n.id, "alive"]));
+  return { shared, npcStatus, players, route: null };
+}
+
+function player(st: GameState, pid: string) {
+  const p = st.players[pid];
+  if (!p) throw new Error(`unknown player: ${pid}`);
+  return p;
+}
+
+export function evalCondition(c: Condition, st: GameState, pid: string): boolean {
+  const p = player(st, pid);
+  switch (c.kind) {
+    case "trust":
+      return (p.trust[c.npc] ?? 0) >= c.gte;
+    case "clue":
+      return p.clues.includes(c.id);
+    case "var": {
+      const v = st.shared[c.name];
+      if (v === undefined) throw new Error(`unknown var: ${c.name}`);
+      if (c.op === "eq") return v === c.value;
+      if (c.op === "ne") return v !== c.value;
+      if (typeof v !== "number" || typeof c.value !== "number") return false;
+      return c.op === "gte" ? v >= c.value : v <= c.value;
+    }
+  }
+}
+
+export const meets = (conds: Condition[] | undefined, st: GameState, pid: string) =>
+  (conds ?? []).every((c) => evalCondition(c, st, pid));
+
+export function addTrust(g: Grammar, st: GameState, pid: string, npc: string, delta: number) {
+  const p = player(st, pid);
+  if (!(npc in p.trust)) throw new Error(`unknown npc: ${npc}`);
+  p.trust[npc] = clamp(p.trust[npc] + delta, g.per_player.trust.min, g.per_player.trust.max);
+}
+
+/** 단서 획득. 위치 조건(requires)을 만족해야 얻을 수 있고, 이미 가진 단서는 false. */
+export function collectClue(s: Scenario, st: GameState, pid: string, clueId: string): boolean {
+  const clue = s.clues.find((c) => c.id === clueId);
+  if (!clue) throw new Error(`unknown clue: ${clueId}`);
+  const p = player(st, pid);
+  if (p.clues.includes(clueId) || !meets(clue.requires, st, pid)) return false;
+  p.clues.push(clueId);
+  return true;
+}
+
+export function applyEffect(g: Grammar, st: GameState, e: Effect) {
+  switch (e.kind) {
+    case "set": {
+      const def = g.state_vars[e.var];
+      if (!def) throw new Error(`unknown var: ${e.var}`);
+      st.shared[e.var] = def.type === "int" ? clamp(Number(e.value), def.min, def.max) : e.value;
+      return;
+    }
+    case "add": {
+      const def = g.state_vars[e.var];
+      if (!def || def.type !== "int") throw new Error(`cannot add to var: ${e.var}`);
+      st.shared[e.var] = clamp(Number(st.shared[e.var]) + e.delta, def.min, def.max);
+      return;
+    }
+    case "npc_status":
+      if (!(e.npc in st.npcStatus)) throw new Error(`unknown npc: ${e.npc}`);
+      st.npcStatus[e.npc] = e.status;
+      return;
+    case "trust":
+      for (const pid of Object.keys(st.players)) addTrust(g, st, pid, e.npc, e.delta);
+      return;
+  }
+}
+
+export interface MeetingResult {
+  route: Route;
+  state: GameState;
+  /** 조건을 만족해 표를 얻은 선택. 비어 있으면 대체 결말이 적용된다. */
+  eligible: { player: string; route: string }[];
+}
+
+/**
+ * 마을 회의 확정. 각 플레이어의 선택 중 조건을 만족한 것만 유효표가 된다.
+ * 최다 득표 루트가 이기고, 동률이면 tie_break_npc의 신뢰도가 가장 높은 쪽을 고른다.
+ * 유효표가 없으면 fallback 루트가 적용된다. 입력 상태는 바꾸지 않고 새 상태를 돌려준다.
+ */
+export function resolveMeeting(
+  s: Scenario,
+  g: Grammar,
+  st: GameState,
+  choices: Record<string, string>,
+): MeetingResult {
+  if (st.route) throw new Error(`meeting already resolved: ${st.route}`);
+  const eligible: MeetingResult["eligible"] = [];
+  for (const [pid, rid] of Object.entries(choices)) {
+    const r = s.routes.find((x) => x.id === rid);
+    if (r && !r.fallback && meets(r.requires, st, pid)) eligible.push({ player: pid, route: rid });
+  }
+
+  let winner: Route | undefined;
+  if (eligible.length > 0) {
+    const votes = new Map<string, number>();
+    for (const e of eligible) votes.set(e.route, (votes.get(e.route) ?? 0) + 1);
+    const top = Math.max(...votes.values());
+    const tied = s.routes.filter((r) => votes.get(r.id) === top);
+    const elderTrust = (rid: string) =>
+      Math.max(...eligible.filter((e) => e.route === rid).map((e) => player(st, e.player).trust[s.conflict.meeting.tie_break_npc] ?? 0));
+    winner = tied.reduce((best, r) => (elderTrust(r.id) > elderTrust(best.id) ? r : best));
+  } else {
+    winner = s.routes.find((r) => r.fallback);
+  }
+  if (!winner) throw new Error("scenario has no fallback route");
+
+  const next = structuredClone(st);
+  for (const e of winner.effects) applyEffect(g, next, e);
+  next.route = winner.id;
+  return { route: winner, state: next, eligible };
+}
