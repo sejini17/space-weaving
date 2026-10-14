@@ -8,6 +8,14 @@ export interface Example {
   texts: ScenarioTexts;
 }
 
+export interface Usage {
+  model: string;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  ms: number;
+  ok: boolean;
+}
+
 export interface StageContext {
   seed: Record<string, any>;
   /** 앞 단계까지 모인 초안 */
@@ -18,6 +26,8 @@ export interface StageContext {
   errors?: Issue[];
   /** review 단계에서 새 시나리오와 비교할, 이미 게시된 시나리오 */
   existing?: ExistingScenario[];
+  /** 모델을 부를 때마다 호출한다(실패한 호출 포함). 토큰·지연 기록용. */
+  onUsage?: (u: Usage) => void;
 }
 
 export interface Generator {

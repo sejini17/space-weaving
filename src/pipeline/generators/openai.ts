@@ -24,6 +24,7 @@ export function openaiCompatibleGenerator(opts: OpenAiCompatibleOptions): Genera
       const { system, user } = buildPrompt(name, ctx);
       const headers: Record<string, string> = { "content-type": "application/json" };
       if (opts.apiKey) headers.authorization = `Bearer ${opts.apiKey}`;
+      const t0 = Date.now();
       const res = await doFetch(`${opts.baseUrl.replace(/\/+$/, "")}/chat/completions`, {
         method: "POST",
         headers,
@@ -36,8 +37,12 @@ export function openaiCompatibleGenerator(opts: OpenAiCompatibleOptions): Genera
           ...(opts.jsonMode === false ? {} : { response_format: { type: "json_object" } }),
         }),
       });
-      if (!res.ok) throw new Error(`chat/completions ${res.status}: ${(await res.text()).slice(0, 300)}`);
-      const body = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+      if (!res.ok) {
+        ctx.onUsage?.({ model: opts.model, input_tokens: null, output_tokens: null, ms: Date.now() - t0, ok: false });
+        throw new Error(`chat/completions ${res.status}: ${(await res.text()).slice(0, 300)}`);
+      }
+      const body = (await res.json()) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
+      ctx.onUsage?.({ model: opts.model, input_tokens: body.usage?.prompt_tokens ?? null, output_tokens: body.usage?.completion_tokens ?? null, ms: Date.now() - t0, ok: true });
       return extractJson(body.choices?.[0]?.message?.content ?? "");
     },
   };

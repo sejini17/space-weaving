@@ -4,7 +4,9 @@ import { normalizeReview, type Review } from "../core/review.ts";
 import { validateScenario, type Issue } from "../core/validate.ts";
 import type { Pool } from "../db/pool.ts";
 import type { Example, Generator } from "./generators/types.ts";
-import { advanceStage, claimJob, failValidation, getSeed, markValidating, publish, reapStale, recentPublished, scheduleRetry, STAGES, type Job } from "./jobs.ts";
+import { fallbackTexts } from "./fallback.ts";
+import { advanceStage, claimJob, failValidation, getSeed, markValidating, publish, reapStale, recordUsage, recentPublished, retryLimit, scheduleRetry, STAGES, type Job } from "./jobs.ts";
+import type { Usage } from "./generators/types.ts";
 
 export interface Deps {
   generator: Generator;
@@ -25,8 +27,9 @@ export function reviewConfigFromEnv(env = process.env): NonNullable<Deps["review
 }
 
 /** 품질 심사(검증 3겹). 심사기 오류는 게시를 막지 않고 사람 검토로 보낸다. */
-async function reviewScenario(pool: Pool, scenario: Scenario, texts: Record<string, string>, deps: Deps) {
+async function reviewScenario(pool: Pool, jobId: number, scenario: Scenario, texts: Record<string, string>, deps: Deps, forceHuman = false) {
   const cfg = deps.review ?? DEFAULT_REVIEW;
+  const usage: Usage[] = [];
   let review: Review | null = null;
   let error: string | null = null;
   try {
@@ -36,14 +39,17 @@ async function reviewScenario(pool: Pool, scenario: Scenario, texts: Record<stri
       grammar: deps.grammar,
       example: deps.example,
       existing: await recentPublished(pool),
+      onUsage: (u) => usage.push(u),
     });
     review = normalizeReview(out, deps.generator.name ?? "generator");
   } catch (e) {
     error = String((e as Error).message ?? e);
   }
+  for (const u of usage) await recordUsage(pool, jobId, "review", u);
   const passed = review !== null && review.overall >= cfg.minScore;
-  const stored = review ? { ...review, min_score: cfg.minScore, passed } : { error, passed: false, min_score: cfg.minScore };
-  return { stored, status: cfg.mode === "auto" && passed ? ("PUBLISHED" as const) : ("READY" as const) };
+  const base = review ? { ...review, min_score: cfg.minScore, passed } : { error, passed: false, min_score: cfg.minScore };
+  const stored = forceHuman ? { ...base, fallback_texts: true } : base;
+  return { stored, status: cfg.mode === "auto" && passed && !forceHuman ? ("PUBLISHED" as const) : ("READY" as const) };
 }
 
 const DRAFT_KEYS = ["scenario_id", "premise", "locations", "npcs", "conflict", "clues", "routes"];
@@ -73,14 +79,26 @@ export async function processJob(pool: Pool, job: Job, deps: Deps): Promise<stri
   const { errors, ...draft } = job.draft as Record<string, any>;
 
   let out: Record<string, any>;
+  let usedFallback = false;
+  const usage: Usage[] = [];
   try {
-    out = await deps.generator.stage(job.stage, { seed, draft, grammar: deps.grammar, example: deps.example, errors });
+    out = await deps.generator.stage(job.stage, { seed, draft, grammar: deps.grammar, example: deps.example, errors, onUsage: (u) => usage.push(u) });
     if (!out || typeof out !== "object" || Array.isArray(out)) throw new Error("단계 결과가 객체가 아니다");
   } catch (e) {
-    const state = await scheduleRetry(pool, job, "GENERATOR_ERROR", String((e as Error).message ?? e));
-    log(`job ${job.id} ${job.stage}: ${state} (${(e as Error).message})`);
-    return state;
+    const message = String((e as Error).message ?? e);
+    // 본문 단계가 한도까지 실패하면 구조는 이미 확정된 상태이므로 기본 문구로 채워 사람 검토로 보낸다.
+    if (job.stage === "texts" && job.stage_attempts + 1 >= retryLimit(message)) {
+      out = { texts: fallbackTexts(draft as any) };
+      usedFallback = true;
+      log(`job ${job.id} texts: 생성 실패 한도 초과, 기본 문구로 대체 (${message.slice(0, 80)})`);
+    } else {
+      for (const u of usage) await recordUsage(pool, job.id, job.stage, u);
+      const state = await scheduleRetry(pool, job, "GENERATOR_ERROR", message);
+      log(`job ${job.id} ${job.stage}: ${state} (${message})`);
+      return state;
+    }
   }
+  for (const u of usage) await recordUsage(pool, job.id, job.stage, u);
 
   const merged = { ...draft, ...out };
   const idx = STAGES.indexOf(job.stage);
@@ -94,7 +112,7 @@ export async function processJob(pool: Pool, job: Job, deps: Deps): Promise<stri
   const scenario = assemble(merged, deps.grammar.grammar_version);
   const { issues, report } = collectIssues(scenario, merged.texts ?? {}, deps, job.id);
   if (issues.length === 0) {
-    const { stored, status } = await reviewScenario(pool, scenario, merged.texts, deps);
+    const { stored, status } = await reviewScenario(pool, job.id, scenario, merged.texts, deps, usedFallback);
     const pub = await publish(pool, job, scenario, merged.texts, report, stored, status);
     log(`job ${job.id} ${status === "PUBLISHED" ? "published" : "waiting for human review:"} ${scenario.scenario_id} v${pub?.version} (score ${"overall" in stored ? stored.overall : "n/a"})`);
     return status;

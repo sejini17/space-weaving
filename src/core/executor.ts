@@ -133,6 +133,17 @@ export const TALK_LOCK_MS = 60_000;
 export const TALK_TRUST_GAIN = 5;
 export const TALK_TRUST_MAX_TALKS = 6;
 
+/** 신뢰도에 따른 소개 문구 변형 문턱. 변형 본문은 `<intro_text>.warm`, `<intro_text>.close` id로 두고, 없으면 기본 문구를 쓴다. */
+export const INTRO_VARIANTS = [
+  { suffix: ".close", trust: 50 },
+  { suffix: ".warm", trust: 25 },
+] as const;
+
+export function introFor(texts: Record<string, string>, introId: string, trust: number): string | null {
+  for (const v of INTRO_VARIANTS) if (trust >= v.trust && texts[introId + v.suffix]) return texts[introId + v.suffix];
+  return texts[introId] ?? null;
+}
+
 export class TalkLockedError extends Error {
   npc: string;
   holder: string;
