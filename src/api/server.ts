@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { addTrust, collectClue, createState, resolveMeeting } from "../core/executor.ts";
+import { addTrust, collectClue, createState, endTalk, resolveMeeting, startTalk, TalkLockedError } from "../core/executor.ts";
 import type { GameState, Grammar, Scenario } from "../core/types.ts";
 import { loadGrammar } from "../core/validate.ts";
 import type { Pool } from "../db/pool.ts";
@@ -214,6 +214,15 @@ async function applyEvent(pool: Pool, g: Grammar, sessionId: string, ev: any) {
         case "clue":
           result = { granted: collectClue(s, st, String(ev.player), String(ev.clue)) };
           break;
+        case "talk": {
+          const r = startTalk(s, st, String(ev.player), String(ev.npc), Date.now());
+          const npc = s.npcs.find((n) => n.id === r.npc)!;
+          result = { npc: r.npc, name: npc.name, intro: row.texts[npc.intro_text] ?? null, secret: r.secret };
+          break;
+        }
+        case "talk_end":
+          result = { released: endTalk(st, String(ev.player), String(ev.npc)) };
+          break;
         case "meeting": {
           if (typeof ev.choices !== "object" || ev.choices === null) throw new HttpError(400, "choices가 필요하다");
           const r = resolveMeeting(s, g, st, ev.choices);
@@ -222,10 +231,11 @@ async function applyEvent(pool: Pool, g: Grammar, sessionId: string, ev: any) {
           break;
         }
         default:
-          throw new HttpError(400, "type은 trust, clue, meeting 중 하나여야 한다");
+          throw new HttpError(400, "type은 trust, clue, talk, talk_end, meeting 중 하나여야 한다");
       }
     } catch (e) {
       if (e instanceof HttpError) throw e;
+      if (e instanceof TalkLockedError) throw new HttpError(409, e.message);
       throw new HttpError(400, String((e as Error).message));
     }
 
