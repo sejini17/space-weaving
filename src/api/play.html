@@ -20,6 +20,10 @@
   #log { border-left: 3px solid var(--accent); padding-left: 10px; margin: 12px 0; min-height: 24px; }
   #log p { margin: 6px 0; } .err { color: var(--bad); } .secret { color: var(--ok); }
   a { color: var(--accent); }
+  .scene { width: 100%; height: auto; border-radius: 8px; display: block; margin: 8px 0; }
+  .npc { display: flex; gap: 10px; align-items: center; } .npc svg { width: 56px; height: 56px; flex: none; border-radius: 50%; }
+  .npc > div { flex: 1; }
+  .days { font-weight: 600; } .days.low { color: var(--bad); }
 </style>
 </head>
 <body>
@@ -36,6 +40,69 @@ const api = async (path, opts = {}) => {
 const q = new URLSearchParams(location.search);
 const save = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const load = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+
+// ---- 그래픽: asset_tag로 고르는 코드 그림 (별도 에셋 없음) ----
+const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h; };
+function sceneSvg(tag) {
+  const h = hash(tag), hue = h % 360;
+  const stars = Array.from({ length: 24 }, (_, i) => `<circle cx="${(hash(tag + i) % 400)}" cy="${hash(tag + "y" + i) % 70}" r="${0.6 + (i % 3) * 0.4}" fill="#fff" opacity=".7"/>`).join("");
+  let body = "";
+  if (tag.includes("village")) {
+    body = `<rect y="100" width="400" height="40" fill="#2b3a2e"/><g fill="#8fa6c4"><path d="M40 100 a28 28 0 0 1 56 0z"/><path d="M130 100 a20 20 0 0 1 40 0z"/><path d="M220 100 a34 34 0 0 1 68 0z"/></g>
+      <rect x="330" y="40" width="14" height="60" fill="#d9d2c0"/><path d="M326 40 l21 -14 l21 14z" fill="#c0504d"/><circle cx="337" cy="34" r="5" fill="#ffe27a"/><path d="M337 34 L300 20 L300 48z" fill="#ffe27a" opacity=".25"/>`;
+  } else if (tag.includes("reactor") || tag.includes("room")) {
+    body = `<rect y="0" width="400" height="140" fill="#14161d"/><rect y="105" width="400" height="35" fill="#242838"/>
+      <circle cx="200" cy="70" r="34" fill="#ff7a59" opacity=".25"/><circle cx="200" cy="70" r="22" fill="#ff9a6b"/><circle cx="200" cy="70" r="10" fill="#fff2d8"/>
+      <g stroke="#59627f" stroke-width="3"><path d="M150 105v-30M250 105v-30M120 105v-50M280 105v-50"/></g>`;
+  } else if (tag.includes("forest")) {
+    body = `<rect y="105" width="400" height="35" fill="#16301f"/>` + Array.from({ length: 9 }, (_, i) => {
+      const x = 20 + i * 45 + (hash(tag + i) % 14), ht = 50 + (hash(tag + "h" + i) % 40);
+      return `<rect x="${x}" y="${105 - ht}" width="8" height="${ht}" fill="#3a2e24"/><circle cx="${x + 4}" cy="${105 - ht}" r="${18 + (i % 3) * 4}" fill="hsl(${150 + (i % 4) * 25} 55% 38%)" opacity=".9"/><circle cx="${x + 4}" cy="${105 - ht}" r="4" fill="#9dffd1" opacity=".8"/>`;
+    }).join("");
+  } else {
+    body = `<rect y="100" width="400" height="40" fill="hsl(${hue} 30% 22%)"/><path d="M0 100 L80 60 L150 100z M120 100 L220 40 L320 100z" fill="hsl(${hue} 25% 30%)"/>`;
+  }
+  const sky = tag.includes("reactor") || tag.includes("room") ? "" : `<rect width="400" height="140" fill="url(#g${h})"/>${stars}`;
+  return `<svg class="scene" viewBox="0 0 400 140" role="img" aria-label="${esc(tag)}"><defs><linearGradient id="g${h}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="hsl(${(hue + 220) % 360} 45% 12%)"/><stop offset="1" stop-color="hsl(${(hue + 200) % 360} 40% 30%)"/></linearGradient></defs>${sky}${body}</svg>`;
+}
+function portraitSvg(tag, name) {
+  const h = hash(tag), skin = ["#f1c9a5", "#d9a77a", "#b98259"][h % 3];
+  const female = /female/.test(tag), child = /child/.test(tag), elder = /elder/.test(tag);
+  const hair = elder ? "#d8d8d8" : ["#2b2118", "#5b3a1e", "#1c1c28", "#8a4b2a"][h % 4];
+  const bg = `hsl(${h % 360} 35% 32%)`;
+  const hairShape = female || child ? `<path d="M18 36 q0 -22 22 -22 q22 0 22 22 v14 h-8 v-12 h-28 v12 h-8z" fill="${hair}"/>` : `<path d="M20 34 q2 -18 20 -18 q18 0 20 18 q-10 -8 -40 0z" fill="${hair}"/>`;
+  const extra = /smuggler/.test(tag) ? `<path d="M22 30 h36 v6 h-36z" fill="#444"/>` : /engineer/.test(tag) ? `<circle cx="30" cy="40" r="6" fill="none" stroke="#9fd" stroke-width="2"/><circle cx="50" cy="40" r="6" fill="none" stroke="#9fd" stroke-width="2"/>` : elder ? `<path d="M30 56 q10 12 20 0 q-10 6 -20 0z" fill="#e8e8e8"/>` : "";
+  return `<svg viewBox="0 0 80 80" role="img" aria-label="${esc(name)}"><rect width="80" height="80" fill="${bg}"/><path d="M8 80 q4 -22 32 -22 q28 0 32 22z" fill="hsl(${(h * 7) % 360} 40% 45%)"/>${hairShape}<circle cx="40" cy="${child ? 42 : 40}" r="${child ? 13 : 15}" fill="${skin}"/>${hairShape.includes("v14") ? `<path d="M26 34 q14 -12 28 0 v-4 q-14 -14 -28 0z" fill="${hair}"/>` : ""}<circle cx="35" cy="41" r="1.8" fill="#222"/><circle cx="45" cy="41" r="1.8" fill="#222"/><path d="M36 48 q4 3 8 0" stroke="#7a3b2e" stroke-width="1.6" fill="none"/>${extra}</svg>`;
+}
+
+// ---- BGM: 브라우저에서 만들어 내는 잔잔한 소리 (파일 없음) ----
+const Bgm = {
+  ctx: null, on: false, timer: null, tag: "",
+  SCALES: { village: [0, 2, 4, 7, 9], reactor: [0, 3, 5, 7, 10], forest: [0, 2, 3, 7, 8] },
+  kind(tag) { return tag.includes("village") ? "village" : tag.includes("reactor") || tag.includes("room") ? "reactor" : "forest"; },
+  start() {
+    try { this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)(); this.ctx.resume(); } catch { return false; }
+    this.on = true; this.loop(); return true;
+  },
+  stop() { this.on = false; clearTimeout(this.timer); this.drone && this.drone.stop && this.drone.stop(); this.drone = null; },
+  note(freq, t, dur, vol, type = "sine") {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur + 0.05);
+  },
+  loop() {
+    if (!this.on) return;
+    const c = this.ctx, k = this.kind(this.tag), sc = this.SCALES[k], root = k === "reactor" ? 55 : k === "forest" ? 65.4 : 73.4;
+    const t = c.currentTime + 0.05;
+    this.note(root, t, 5, 0.05, "triangle"); this.note(root * 1.5, t, 5, 0.025, "sine");
+    for (let i = 0; i < 3; i++) {
+      const deg = sc[Math.floor(Math.random() * sc.length)], oct = Math.random() < 0.5 ? 4 : 8;
+      this.note(root * oct * 2 ** (deg / 12), t + 0.6 + i * 1.3 + Math.random() * 0.5, 2.2, 0.03);
+    }
+    this.timer = setTimeout(() => this.loop(), 4800);
+  },
+  setPlace(tag) { this.tag = tag; },
+};
 
 let sc, sid, me, state, texts, loc, logLines = [];
 
@@ -77,11 +144,14 @@ const fail = (e) => say(esc(e.message), "err");
 function render() {
   const p = state.players[me];
   loc = p.location ?? sc.locations[0].id;
+  Bgm.setPlace(sc.locations.find((l) => l.id === loc)?.asset_tag ?? "");
   const done = !!state.route;
+  const days = Number(state.shared[sc.conflict.clock.var]);
   const invite = `${location.origin}/play?session=${sid}&p=${me === "p1" ? "p2" : "p1"}&scenario=${encodeURIComponent(sc.scenario_id)}`;
   $app.innerHTML = `
     <h1>${esc(sc.premise)}</h1>
-    <div class="muted">플레이어 ${esc(me)} · 시계 ${esc(sc.conflict.clock.var)}=${esc(state.shared[sc.conflict.clock.var])} · <a href="${esc(invite)}" target="_blank">상대 초대 링크</a> · <a href="#" id="reset">새로 시작</a></div>
+    <div class="muted">플레이어 ${esc(me)} · <span class="days ${days <= 5 ? "low" : ""}">남은 날 ${days}</span> · <a href="${esc(invite)}" target="_blank">상대 초대 링크</a> · <a href="#" id="bgm">${Bgm.on ? "🔊 BGM 끄기" : "🔈 BGM 켜기"}</a> · <a href="#" id="reset">새로 시작</a></div>
+    ${sceneSvg(sc.locations.find((l) => l.id === loc)?.asset_tag ?? "")}
     <p><b>${esc(sc.conflict.question)}</b></p>
     <div class="row">${sc.locations.map((l) => `<button data-loc="${esc(l.id)}" class="${l.id === loc ? "on" : ""}">${esc(l.name)}${others(l.id)}</button>`).join("")}</div>
     <h2>이곳의 사람들</h2>
@@ -98,6 +168,7 @@ function render() {
   $app.querySelectorAll("[data-route]").forEach((b) => (b.onclick = () => vote(b.dataset.route)));
   const mb = document.getElementById("meet"); if (mb) mb.onclick = meet;
   const rb = document.getElementById("refresh"); if (rb) rb.onclick = async (e) => { e.preventDefault(); await refresh().catch(() => {}); render(); };
+  document.getElementById("bgm").onclick = (e) => { e.preventDefault(); if (Bgm.on) Bgm.stop(); else Bgm.start(); render(); };
   document.getElementById("reset").onclick = (e) => { e.preventDefault(); save("sw.session", ""); sid = null; lobby(); };
 }
 
@@ -117,10 +188,10 @@ function meetingPanel() {
 const MAX_TRUST = 100;
 function npcCard(n, p, done) {
   const t = p.trust[n.id] ?? 0, status = state.npcStatus[n.id];
-  return `<div class="card"><b>${esc(n.name)}</b> <span class="muted">${esc(n.role)}${status !== "alive" ? ` · ${esc(status)}` : ""}</span>
+  return `<div class="card npc">${portraitSvg(n.asset_tag ?? n.id, n.name)}<div><b>${esc(n.name)}</b> <span class="muted">${esc(n.role)}${status !== "alive" ? ` · ${esc(status)}` : ""}</span>
     <div class="bar" title="신뢰도 ${t}"><i style="width:${Math.max(0, Math.min(100, (t / MAX_TRUST) * 100))}%"></i></div>
     <div class="muted">신뢰도 ${t}</div>
-    <button data-talk="${esc(n.id)}" ${done || status !== "alive" ? "disabled" : ""}>대화</button></div>`;
+    <button data-talk="${esc(n.id)}" ${done || status !== "alive" ? "disabled" : ""}>대화</button></div></div>`;
 }
 function clueCard(c, p, done) {
   const have = p.clues.includes(c.id);
@@ -131,6 +202,7 @@ function meetingResult() {
   return `<div class="card"><b>${esc(r?.name ?? state.route)}</b><p>${esc(texts[r?.epilogue_text_id] ?? "")}</p></div>`;
 }
 
+const timeoutNote = (r) => { if (r.timeout) say(`시간이 다 됐다. 회의가 열렸다: ${esc(r.timeout.route_name)}`, "err"); };
 async function refresh() { state = (await api(`/sessions/${sid}`)).state; }
 
 async function talk(npc) {
@@ -138,7 +210,7 @@ async function talk(npc) {
     const r = await ev({ type: "talk", npc });
     say(`<b>${esc(r.name)}</b>: ${esc(r.intro ?? "…")}${r.gained ? ` <span class="muted">(신뢰도 +${r.gained})</span>` : ""}`);
     if (r.secret) say(`비밀이 드러났다: ${esc(r.secret)}`, "secret");
-    state = r.state;
+    state = r.state; timeoutNote(r);
   } catch (e) { fail(e); await refresh().catch(() => {}); }
   render();
 }
@@ -147,12 +219,12 @@ async function clue(id) {
     const r = await ev({ type: "clue", clue: id });
     if (r.granted) say(`단서를 얻었다: ${esc(texts[sc.clues.find((c) => c.id === id).text_id] ?? id)}`, "secret");
     else say("아직 이 단서를 얻을 수 없다. 누군가의 신뢰가 더 필요해 보인다.", "err");
-    state = r.state;
+    state = r.state; timeoutNote(r);
   } catch (e) { fail(e); }
   render();
 }
 async function go(location) {
-  try { state = (await ev({ type: "move", location })).state; } catch (e) { fail(e); }
+  try { const r = await ev({ type: "move", location }); state = r.state; timeoutNote(r); } catch (e) { fail(e); }
   render();
 }
 async function vote(route) {

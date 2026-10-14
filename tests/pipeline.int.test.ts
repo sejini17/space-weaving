@@ -173,6 +173,28 @@ test("모델 호출의 토큰과 지연이 기록된다", { skip }, async () => 
   assert.ok(r.rows[0].st.includes("texts"));
 });
 
+test("API: 행동마다 하루가 가고 시계가 0이 되면 회의가 자동으로 열린다", { skip }, async () => {
+  await withApi(undefined, async (call) => {
+    const seeded = await call("POST", "/seeds", { theme: "time out" });
+    await drain(deps());
+    const sid = (await call("GET", `/jobs/${seeded.body.job_id}`)).body.scenario_id;
+    const sc = (await call("GET", `/scenarios/${sid}`)).body.scenario;
+    const clock = sc.conflict.clock;
+    const id = (await call("POST", `/scenarios/${sid}/sessions`, { players: ["p1"] })).body.session_id;
+    const ev = (b: unknown) => call("POST", `/sessions/${id}/events`, b);
+    const first = await ev({ type: "move", player: "p1", location: "heart_room" });
+    assert.equal(first.body.state.shared[clock.var], clock.start - 1);
+    assert.equal((await ev({ type: "vote", player: "p1", route: "A" })).body.state.shared[clock.var], clock.start - 1); // 투표는 날을 쓰지 않는다
+    let last: any = first;
+    for (let i = 1; i < clock.start; i++) last = await ev({ type: "move", player: "p1", location: i % 2 ? "heart_room" : "lighthouse_village" });
+    assert.equal(last.status, 200);
+    assert.equal(last.body.state.shared[clock.var], 0);
+    assert.ok(last.body.timeout.route); // 신뢰도가 모자라므로 대체 결말
+    assert.equal(last.body.state.route, last.body.timeout.route);
+    assert.equal((await ev({ type: "move", player: "p1", location: "heart_room" })).status, 409);
+  });
+});
+
 test("API: 두 플레이어의 NPC 대화 잠금과 재접속 후 상태 유지", { skip }, async () => {
   await withApi(undefined, async (call) => {
     const seeded = await call("POST", "/seeds", { theme: "talk lock" });
