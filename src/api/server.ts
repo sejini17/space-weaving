@@ -6,6 +6,7 @@ import type { GameState, Grammar, Scenario } from "../core/types.ts";
 import { loadGrammar } from "../core/validate.ts";
 import type { Pool } from "../db/pool.ts";
 import { decideReview, enqueueSeed } from "../pipeline/jobs.ts";
+import { loadStrategyScenarios, strategyRoute } from "../strategy/routes.ts";
 
 class HttpError extends Error {
   status: number;
@@ -47,6 +48,7 @@ const send = (res: ServerResponse, status: number, body: unknown) => {
  * 세션 상태는 서버만 바꾼다. 클라이언트는 이벤트를 보내고 서버가 판정한 결과를 받는다.
  */
 export function createApi(pool: Pool, grammar: Grammar = loadGrammar(), opts: { reviewToken?: string } = {}): Server {
+  const strategyScenarios = loadStrategyScenarios();
   /** 검토 API는 토큰이 설정되어 있으면 Bearer 토큰을 요구한다. */
   function requireReviewer(req: IncomingMessage) {
     if (!opts.reviewToken) return;
@@ -59,6 +61,17 @@ export function createApi(pool: Pool, grammar: Grammar = loadGrammar(), opts: { 
     const url = new URL(req.url ?? "/", "http://localhost");
     const parts = url.pathname.split("/").filter(Boolean);
     const m = req.method ?? "GET";
+
+    if (parts[0] === "strategy") {
+      const r = await strategyRoute(pool, strategyScenarios, m, url.pathname, () => readBody(req));
+      if (r) {
+        if (r.html !== undefined) {
+          res.writeHead(r.status, { "content-type": "text/html; charset=utf-8" });
+          return void res.end(r.html);
+        }
+        return send(res, r.status, r.body);
+      }
+    }
 
     if (m === "GET" && url.pathname === "/health") {
       await pool.query("select 1");
