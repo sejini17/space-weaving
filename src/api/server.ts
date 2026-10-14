@@ -37,6 +37,11 @@ async function readBody(req: IncomingMessage): Promise<any> {
 
 const reviewPage = readFileSync(new URL("./review.html", import.meta.url), "utf8");
 const playPage = readFileSync(new URL("./play.html", import.meta.url), "utf8");
+const hubPage = readFileSync(new URL("./hub.html", import.meta.url), "utf8");
+const fxScript = readFileSync(new URL("./fx.js", import.meta.url), "utf8");
+const planetCatalog: PlanetDef[] = JSON.parse(readFileSync(new URL("../../planets/planets.json", import.meta.url), "utf8"));
+
+interface PlanetDef { id: string; name: string; mode: "rpg" | "strategy"; scenario_id: string; [k: string]: unknown }
 
 const send = (res: ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
@@ -101,9 +106,44 @@ export function createApi(pool: Pool, grammar: Grammar = loadGrammar(), opts: { 
       return send(res, 200, { state_vars: grammar.state_vars, sim: grammar.sim ?? null });
     }
 
-    if (m === "GET" && (url.pathname === "/" || url.pathname === "/play")) {
+    if (m === "GET" && url.pathname === "/favicon.ico") {
+      res.writeHead(204);
+      return void res.end();
+    }
+
+    if (m === "GET" && url.pathname === "/fx.js") {
+      res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" });
+      return void res.end(fxScript);
+    }
+
+    // 옛 초대 링크(/?session=...)는 플레이 화면으로 보낸다.
+    if (m === "GET" && url.pathname === "/" && url.searchParams.has("session")) {
+      res.writeHead(302, { location: `/play${url.search}` });
+      return void res.end();
+    }
+    if (m === "GET" && url.pathname === "/") {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      return void res.end(hubPage);
+    }
+    if (m === "GET" && url.pathname === "/play") {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       return void res.end(playPage);
+    }
+
+    // 행성 목록. 행성마다 게임 방식이 정해져 있고, 시드로 같은 행성의 다른 내용(변형)을 고른다.
+    if (m === "GET" && url.pathname === "/planets") {
+      const pub = await pool.query("select distinct scenario_id from scenario_version where status = 'PUBLISHED'");
+      const ids: string[] = pub.rows.map((r: any) => r.scenario_id);
+      const out = planetCatalog.map((p) => {
+        if (p.mode === "strategy") {
+          const sc = strategyScenarios[p.scenario_id] as any;
+          return { ...p, available: !!sc, variants: sc ? 1 + (sc.variants?.length ?? 0) : 0, scenario_ids: sc ? [p.scenario_id] : [] };
+        }
+        const mine = ids.filter((id) => id === p.scenario_id || new RegExp(`^${p.scenario_id}-s\\d+$`).test(id))
+          .sort((a, b) => (a === p.scenario_id ? -1 : b === p.scenario_id ? 1 : a.localeCompare(b, "en", { numeric: true })));
+        return { ...p, available: mine.length > 0, variants: mine.length, scenario_ids: mine };
+      });
+      return send(res, 200, out);
     }
 
     if (m === "GET" && url.pathname === "/review") {
