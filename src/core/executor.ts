@@ -284,3 +284,57 @@ export function approach(s: Scenario, g: Grammar, st: GameState, pid: string, np
   if (ok) (used[npcId] ??= []).push(kind);
   return { npc: npcId, kind, ok, delta: (p.trust[npcId] ?? 0) - before, trust: p.trust[npcId] ?? 0, secret };
 }
+
+export interface AllocateResult {
+  applied: { id: string; name: string; count: number }[];
+  /** 이번 하루에 일어난 사건(없으면 null). */
+  event: { id: string; text: string } | null;
+  /** 붕괴 조건에 걸리면 대체 결말로 끝난 결과가 들어 있다. */
+  collapse: { text: string; meeting: MeetingResult } | null;
+}
+
+/**
+ * 마을 경영: 일손(labor_per_day)을 행동에 나눠 배치한다. 배치한 만큼 효과가 적용되고 유지비가 나가며,
+ * 확률로 사건이 일어난다. 붕괴 조건(예: 숲 건강 0)이 맞으면 즉시 대체 결말. 하루를 쓰는 건 호출한 쪽이 한다.
+ * 일손은 남겨도 되지만 넘길 수 없다.
+ */
+export function allocate(s: Scenario, g: Grammar, st: GameState, plan: Record<string, number>, rand: () => number = Math.random): AllocateResult {
+  const sim = g.sim;
+  if (!sim) throw new Error("이 문법에는 마을 경영 규칙이 없다");
+  if (typeof plan !== "object" || plan === null) throw new Error("plan이 필요하다");
+  let total = 0;
+  const applied: AllocateResult["applied"] = [];
+  for (const [id, raw] of Object.entries(plan)) {
+    const action = sim.actions.find((a) => a.id === id);
+    if (!action) throw new Error(`unknown action: ${id}`);
+    if (!Number.isInteger(raw) || raw < 0) throw new Error(`${id}의 일손은 0 이상의 정수여야 한다`);
+    total += raw;
+    if (raw > 0) applied.push({ id, name: action.name, count: raw });
+  }
+  if (total > sim.labor_per_day) throw new Error(`일손은 하루에 ${sim.labor_per_day}명까지다 (요청 ${total})`);
+  if (st.route) throw new Error(`이미 결말이 확정되었다: ${st.route}`);
+  for (const a of applied) {
+    const action = sim.actions.find((x) => x.id === a.id)!;
+    for (let i = 0; i < a.count; i++) for (const e of action.effects) applyEffect(g, st, e);
+  }
+  for (const e of sim.upkeep ?? []) applyEffect(g, st, e);
+  let event: AllocateResult["event"] = null;
+  for (const ev of sim.events ?? []) {
+    if (rand() < ev.chance) {
+      for (const e of ev.effects) applyEffect(g, st, e);
+      event = { id: ev.id, text: ev.text };
+      break;
+    }
+  }
+  let collapse: AllocateResult["collapse"] = null;
+  for (const c of sim.collapse ?? []) {
+    const v = Number(st.shared[c.var]);
+    if (c.op === "lte" ? v <= c.value : v >= c.value) {
+      const meeting = resolveMeeting(s, g, st, {}); // 투표 없이: 대체 결말
+      Object.assign(st, meeting.state);
+      collapse = { text: c.text, meeting };
+      break;
+    }
+  }
+  return { applied, event, collapse };
+}
