@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { addTrust, castVote, collectClue, createState, endTalk, introFor, moveTo, requireAt, resolveMeeting, spendDay, startTalk, TalkLockedError } from "../core/executor.ts";
+import { addTrust, APPROACH_DAYS, approach, type ApproachKind, castVote, collectClue, createState, endTalk, introFor, moveTo, requireAt, resolveMeeting, spendDay, startTalk, TalkLockedError } from "../core/executor.ts";
 import type { GameState, Grammar, Scenario } from "../core/types.ts";
 import { loadGrammar } from "../core/validate.ts";
 import type { Pool } from "../db/pool.ts";
@@ -237,6 +237,13 @@ async function applyEvent(pool: Pool, g: Grammar, sessionId: string, ev: any) {
           result = { npc: r.npc, name: npc.name, intro: introFor(row.texts, npc.intro_text, r.trust), secret: r.secret, gained: r.gained, trust: r.trust };
           break;
         }
+        case "approach": {
+          const target = s.npcs.find((n) => n.id === ev.npc);
+          if (target) requireAt(s, st, String(ev.player), target.location, target.name);
+          const r = approach(s, g, st, String(ev.player), String(ev.npc), String(ev.kind) as ApproachKind, Date.now());
+          result = { ...r, name: target!.name };
+          break;
+        }
         case "talk_end":
           result = { released: endTalk(st, String(ev.player), String(ev.npc)) };
           break;
@@ -249,11 +256,13 @@ async function applyEvent(pool: Pool, g: Grammar, sessionId: string, ev: any) {
           break;
         }
         default:
-          throw new HttpError(400, "type은 trust, clue, move, vote, talk, talk_end, meeting 중 하나여야 한다");
+          throw new HttpError(400, "type은 trust, clue, move, vote, talk, approach, talk_end, meeting 중 하나여야 한다");
       }
       // 이동·대화·조사는 하루를 쓴다. 시계가 0이 되면 회의가 자동으로 열린다.
-      if (ev.type === "move" || ev.type === "talk" || ev.type === "clue") {
-        const timeout = spendDay(s, g, st);
+      if (ev.type === "move" || ev.type === "talk" || ev.type === "clue" || ev.type === "approach") {
+        const days = ev.type === "approach" ? APPROACH_DAYS[String(ev.kind) as ApproachKind] : 1;
+        let timeout = null;
+        for (let i = 0; i < days && !timeout; i++) timeout = spendDay(s, g, st);
         if (timeout) {
           next = timeout.state;
           result = { ...result, timeout: { route: timeout.route.id, route_name: timeout.route.name, epilogue: row.texts[timeout.route.epilogue_text_id] ?? null } };

@@ -195,6 +195,27 @@ test("API: 행동마다 하루가 가고 시계가 0이 되면 회의가 자동�
   });
 });
 
+test("API: 접근(approach)은 날을 쓰고 도와주기는 이틀이 든다", { skip }, async () => {
+  await withApi(undefined, async (call) => {
+    const seeded = await call("POST", "/seeds", { theme: "approach" });
+    await drain(deps());
+    const sid = (await call("GET", `/jobs/${seeded.body.job_id}`)).body.scenario_id;
+    const sc = (await call("GET", `/scenarios/${sid}`)).body.scenario;
+    const clock = sc.conflict.clock;
+    const id = (await call("POST", `/scenarios/${sid}/sessions`, { players: ["p1"] })).body.session_id;
+    const ev = (b: unknown) => call("POST", `/sessions/${id}/events`, b);
+    const a = await ev({ type: "approach", player: "p1", npc: "doyun", kind: "goal" });
+    assert.equal(a.status, 200);
+    assert.equal(a.body.delta, 8);
+    assert.equal(a.body.state.shared[clock.var], clock.start - 1);
+    const h = await ev({ type: "approach", player: "p1", npc: "doyun", kind: "help" });
+    assert.equal(h.body.state.shared[clock.var], clock.start - 3);
+    assert.equal((await ev({ type: "approach", player: "p1", npc: "doyun", kind: "help" })).status, 400); // 이미 함
+    assert.equal((await ev({ type: "approach", player: "p1", npc: "maru", kind: "goal" })).status, 400); // 다른 장소
+    assert.equal((await ev({ type: "approach", player: "p1", npc: "doyun", kind: "dance" })).status, 400);
+  });
+});
+
 test("API: 두 플레이어의 NPC 대화 잠금과 재접속 후 상태 유지", { skip }, async () => {
   await withApi(undefined, async (call) => {
     const seeded = await call("POST", "/seeds", { theme: "talk lock" });

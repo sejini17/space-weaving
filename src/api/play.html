@@ -164,8 +164,13 @@ function render() {
   `;
   $app.querySelectorAll("[data-loc]").forEach((b) => (b.onclick = () => go(b.dataset.loc)));
   $app.querySelectorAll("[data-talk]").forEach((b) => (b.onclick = () => talk(b.dataset.talk)));
+  $app.querySelectorAll("[data-ap]").forEach((b) => (b.onclick = () => approach(b.dataset.npc, b.dataset.ap)));
   $app.querySelectorAll("[data-clue]").forEach((b) => (b.onclick = () => clue(b.dataset.clue)));
   $app.querySelectorAll("[data-route]").forEach((b) => (b.onclick = () => vote(b.dataset.route)));
+  const ag = document.getElementById("again"); if (ag) ag.onclick = async () => {
+    const r = await api(`/scenarios/${sc.scenario_id}/sessions`, { method: "POST", body: { players: ["p1", "p2"] } });
+    me = "p1"; logLines = []; save("sw.session", r.session_id); await enter(r.session_id, sc.scenario_id);
+  };
   const mb = document.getElementById("meet"); if (mb) mb.onclick = meet;
   const rb = document.getElementById("refresh"); if (rb) rb.onclick = async (e) => { e.preventDefault(); await refresh().catch(() => {}); render(); };
   document.getElementById("bgm").onclick = (e) => { e.preventDefault(); if (Bgm.on) Bgm.stop(); else Bgm.start(); render(); };
@@ -185,13 +190,21 @@ function meetingPanel() {
     <button id="meet" ${mine ? "" : "disabled"}>회의 확정</button>`;
 }
 
+const usedTopic = (p, npc, kind) => ((p.topics ?? {})[npc] ?? []).includes(kind) ? "disabled" : "";
 const MAX_TRUST = 100;
 function npcCard(n, p, done) {
   const t = p.trust[n.id] ?? 0, status = state.npcStatus[n.id];
+  const off = done || status !== "alive" ? "disabled" : "";
   return `<div class="card npc">${portraitSvg(n.asset_tag ?? n.id, n.name)}<div><b>${esc(n.name)}</b> <span class="muted">${esc(n.role)}${status !== "alive" ? ` · ${esc(status)}` : ""}</span>
     <div class="bar" title="신뢰도 ${t}"><i style="width:${Math.max(0, Math.min(100, (t / MAX_TRUST) * 100))}%"></i></div>
     <div class="muted">신뢰도 ${t}</div>
-    <button data-talk="${esc(n.id)}" ${done || status !== "alive" ? "disabled" : ""}>대화</button></div></div>`;
+    <div class="row">
+      <button data-talk="${esc(n.id)}" ${off}>대화</button>
+      <button data-ap="goal" data-npc="${esc(n.id)}" ${off || usedTopic(p, n.id, "goal")} title="${esc(n.goals?.[0] ?? "")}">목표에 공감</button>
+      <button data-ap="fear" data-npc="${esc(n.id)}" ${off || usedTopic(p, n.id, "fear")} title="${esc(n.fears?.[0] ?? "")}">두려움 달래기</button>
+      <button data-ap="secret" data-npc="${esc(n.id)}" ${off || usedTopic(p, n.id, "secret")} title="신뢰나 단서가 부족하면 신뢰를 잃는다">비밀 캐묻기</button>
+      <button data-ap="help" data-npc="${esc(n.id)}" ${off || usedTopic(p, n.id, "help")} title="이틀이 든다">도와주기 (2일)</button>
+    </div></div></div>`;
 }
 function clueCard(c, p, done) {
   const have = p.clues.includes(c.id);
@@ -199,7 +212,16 @@ function clueCard(c, p, done) {
 }
 function meetingResult() {
   const r = sc.routes.find((x) => x.id === state.route);
-  return `<div class="card"><b>${esc(r?.name ?? state.route)}</b><p>${esc(texts[r?.epilogue_text_id] ?? "")}</p></div>`;
+  const p = state.players[me];
+  const days = Number(state.shared[sc.conflict.clock.var]), used = sc.conflict.clock.start - days;
+  const vars = Object.entries(state.shared).filter(([k, v]) => k !== sc.conflict.clock.var && k !== "ending_route" && v !== "none" && v !== false);
+  const topTrust = Object.entries(p.trust).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, t]) => `${esc(sc.npcs.find((n) => n.id === id)?.name ?? id)} ${t}`);
+  const rating = r?.fallback ? "아쉬운 결말" : days > 0 ? "시간 안에 합의" : "마지막 날의 결단";
+  return `<div class="card"><b>${esc(r?.name ?? state.route)}</b> <span class="muted">· ${rating}</span><p>${esc(texts[r?.epilogue_text_id] ?? "")}</p>
+    <h2>성적표</h2>
+    <div class="muted">사용한 날 ${used}일 / 남은 날 ${days}일 · 얻은 단서 ${p.clues.length}/${sc.clues.length} · 신뢰 상위 ${topTrust.join(", ")}</div>
+    <div class="muted">${vars.map(([k, v]) => `${esc(k)}=${esc(v)}`).join(" · ")}</div>
+    <p><button id="again">다른 선택으로 다시 하기</button></p></div>`;
 }
 
 const timeoutNote = (r) => { if (r.timeout) say(`시간이 다 됐다. 회의가 열렸다: ${esc(r.timeout.route_name)}`, "err"); };
@@ -210,6 +232,20 @@ async function talk(npc) {
     const r = await ev({ type: "talk", npc });
     say(`<b>${esc(r.name)}</b>: ${esc(r.intro ?? "…")}${r.gained ? ` <span class="muted">(신뢰도 +${r.gained})</span>` : ""}`);
     if (r.secret) say(`비밀이 드러났다: ${esc(r.secret)}`, "secret");
+    state = r.state; timeoutNote(r);
+  } catch (e) { fail(e); await refresh().catch(() => {}); }
+  render();
+}
+async function approach(npc, kind) {
+  const n = sc.npcs.find((x) => x.id === npc);
+  try {
+    const r = await ev({ type: "approach", npc, kind });
+    const q = (s) => `<i>"${esc(s)}"</i>`;
+    if (kind === "goal") say(`${esc(n.name)}의 바람, ${q(n.goals?.[0] ?? "")} 그 이야기를 끝까지 들어 주었다. <span class="muted">(신뢰도 +${r.delta})</span>`);
+    if (kind === "fear") say(`${esc(n.name)}이(가) 두려워하는 일, ${q(n.fears?.[0] ?? "")} 곁에서 함께 걱정해 주었다. <span class="muted">(신뢰도 +${r.delta})</span>`);
+    if (kind === "help") say(`이틀 동안 ${esc(n.name)}의 일손을 도왔다. <span class="muted">(신뢰도 +${r.delta})</span>`);
+    if (kind === "secret" && r.ok) say(`${esc(n.name)}이(가) 마침내 입을 열었다: ${esc(r.secret)} <span class="muted">(신뢰도 +${r.delta})</span>`, "secret");
+    if (kind === "secret" && !r.ok) say(`${esc(n.name)}은(는) 굳게 입을 다물고 불쾌해했다. <span class="muted">(신뢰도 ${r.delta})</span>`, "err");
     state = r.state; timeoutNote(r);
   } catch (e) { fail(e); await refresh().catch(() => {}); }
   render();

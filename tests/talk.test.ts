@@ -70,3 +70,39 @@ test("신뢰도 조건 비밀은 대화로 신뢰도가 오른 뒤 드러난다"
   for (let i = 0; i < TALK_TRUST_MAX_TALKS; i++) secret = startTalk(s, g, st, "p1", npc.id, i).secret;
   assert.equal(secret !== null, (npc.initial_trust ?? 0) + TALK_TRUST_GAIN * TALK_TRUST_MAX_TALKS >= need);
 });
+
+import { approach, APPROACH_GAIN, SECRET_FAIL_TRUST } from "../src/core/executor.ts";
+
+test("목표 공감·두려움 달래기·도와주기는 NPC마다 한 번씩만 신뢰도를 올린다", () => {
+  const st = fresh();
+  const start = st.players.p1.trust.maru;
+  assert.equal(approach(s, g, st, "p1", "maru", "goal", 0).delta, APPROACH_GAIN.goal);
+  assert.throws(() => approach(s, g, st, "p1", "maru", "goal", 1), /이미/);
+  approach(s, g, st, "p1", "maru", "fear", 2);
+  approach(s, g, st, "p1", "maru", "help", 3);
+  assert.equal(st.players.p1.trust.maru, start + APPROACH_GAIN.goal + APPROACH_GAIN.fear + APPROACH_GAIN.help);
+  assert.equal(st.players.p2.trust.maru, start);
+});
+
+test("비밀 캐묻기는 조건이 안 되면 신뢰도가 깎이고 다시 시도할 수 있다", () => {
+  const st = fresh();
+  const before = st.players.p1.trust.doyun;
+  const fail = approach(s, g, st, "p1", doyun, "secret", 0);
+  assert.equal(fail.ok, false);
+  assert.equal(fail.secret, null);
+  assert.equal(fail.delta, Math.max(SECRET_FAIL_TRUST, g.per_player.trust.min - before));
+  st.players.p1.clues.push("ship_log");
+  endTalk(st, "p1", doyun);
+  const win = approach(s, g, st, "p1", doyun, "secret", 5);
+  assert.equal(win.ok, true);
+  assert.equal(win.secret, s.npcs.find((n) => n.id === doyun)!.secret.text);
+  assert.throws(() => approach(s, g, st, "p1", doyun, "secret", 6), /이미/);
+});
+
+test("접근은 대화 잠금을 쓰지만 도와주기는 잠금과 무관하다", () => {
+  const st = fresh();
+  startTalk(s, g, st, "p1", doyun, 0);
+  assert.throws(() => approach(s, g, st, "p2", doyun, "goal", 1), TalkLockedError);
+  assert.equal(approach(s, g, st, "p2", doyun, "help", 1).ok, true);
+  assert.throws(() => approach(s, g, st, "p1", doyun, "dance" as any, 2), /unknown approach/);
+});

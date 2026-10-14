@@ -76,6 +76,8 @@ export interface PlayerState {
   talks?: Record<string, number>;
   /** 현재 있는 장소. 없으면(예전 세션) 첫 장소로 본다. */
   location?: string;
+  /** NPC별로 이미 쓴 접근(goal/fear/secret/help). 같은 접근은 한 번만 효과가 있다. */
+  topics?: Record<string, string[]>;
 }
 
 export interface GameState {
