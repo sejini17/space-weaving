@@ -18,7 +18,24 @@ AI가 시나리오를 자동으로 생성·검증·게시하는 확장형 우주
                          └──────────────────────────────┘
 ```
 
-생성기는 두 가지다. `GENERATOR=mock`(기본)은 모델을 부르지 않고 골든 샘플의 구조를 시드마다 조금 바꿔 내는 시험용이다. `GENERATOR=anthropic`은 Messages API로 단계마다 JSON을 생성한다(`ANTHROPIC_API_KEY`, `WEAVING_MODEL` 필요).
+생성기는 세 가지다. 이름은 `GENERATOR` 환경 변수로 고른다.
+
+| 값 | 설명 | 필요한 환경 변수 |
+|---|---|---|
+| `mock` (기본) | 모델을 부르지 않고 골든 샘플의 구조를 시드마다 조금 바꿔 내는 시험용 | 없음 |
+| `anthropic` | Anthropic Messages API | `ANTHROPIC_API_KEY`, `WEAVING_MODEL`(기본 `claude-sonnet-5-5`) |
+| `openai` | OpenAI 호환 `/chat/completions`. Ollama(로컬), Groq, OpenRouter, Gemini의 OpenAI 호환 엔드포인트 등 | `WEAVING_MODEL`, `OPENAI_BASE_URL`, `OPENAI_API_KEY`(로컬은 불필요) |
+
+`openai` 예시 (엔드포인트 주소와 무료 한도 조건은 바뀔 수 있으니 각 서비스 문서로 확인한다):
+
+```sh
+# Ollama (내 컴퓨터에서 실행, 무료)
+GENERATOR=openai WEAVING_MODEL=llama3.1 OPENAI_BASE_URL=http://localhost:11434/v1 npm run worker
+# Gemini의 OpenAI 호환 엔드포인트
+GENERATOR=openai WEAVING_MODEL=<모델> OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai OPENAI_API_KEY=<키> npm run worker
+```
+
+`response_format`을 지원하지 않는 서버는 `WEAVING_JSON_MODE=off`로 끈다. 프롬프트에 스키마와 골든 샘플이 들어가 입력이 1만 토큰 안팎이므로, 로컬 모델은 컨텍스트 길이를 충분히 늘려서 쓴다(Ollama는 기본값이 작다). 작은 모델은 구조가 틀리는 일이 많지만, 검증이 오류 목록과 함께 3번까지 다시 만들게 하므로 통과율과 재시도 횟수로 모델을 비교할 수 있다.
 
 ## 실행
 

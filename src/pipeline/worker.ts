@@ -2,6 +2,7 @@ import { loadGrammar } from "../core/validate.ts";
 import type { Pool } from "../db/pool.ts";
 import { anthropicGenerator } from "./generators/anthropic.ts";
 import { mockGenerator } from "./generators/mock.ts";
+import { openaiCompatibleGenerator } from "./generators/openai.ts";
 import type { Generator } from "./generators/types.ts";
 import { loadExample } from "./example.ts";
 import { reapStale, runOnce } from "./run.ts";
@@ -9,8 +10,18 @@ import { reapStale, runOnce } from "./run.ts";
 export function pickGenerator(env = process.env): Generator {
   if ((env.GENERATOR ?? "mock") === "anthropic") {
     if (!env.ANTHROPIC_API_KEY) throw new Error("GENERATOR=anthropic 에는 ANTHROPIC_API_KEY가 필요하다");
-    return anthropicGenerator({ apiKey: env.ANTHROPIC_API_KEY, model: env.WEAVING_MODEL ?? "claude-sonnet-5-5" });
+    return anthropicGenerator({ apiKey: env.ANTHROPIC_API_KEY, model: env.WEAVING_MODEL || "claude-sonnet-5-5" });
   }
+  if (env.GENERATOR === "openai") {
+    if (!env.WEAVING_MODEL) throw new Error("GENERATOR=openai 에는 WEAVING_MODEL이 필요하다");
+    return openaiCompatibleGenerator({
+      model: env.WEAVING_MODEL,
+      baseUrl: env.OPENAI_BASE_URL || "https://api.openai.com/v1",
+      apiKey: env.OPENAI_API_KEY || undefined,
+      jsonMode: env.WEAVING_JSON_MODE !== "off",
+    });
+  }
+  if (env.GENERATOR && env.GENERATOR !== "mock") throw new Error(`알 수 없는 GENERATOR: ${env.GENERATOR} (mock, anthropic, openai)`);
   return mockGenerator;
 }
 
