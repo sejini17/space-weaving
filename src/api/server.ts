@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { addTrust, collectClue, createState, endTalk, introFor, resolveMeeting, startTalk, TalkLockedError } from "../core/executor.ts";
+import { addTrust, castVote, collectClue, createState, endTalk, introFor, moveTo, requireAt, resolveMeeting, startTalk, TalkLockedError } from "../core/executor.ts";
 import type { GameState, Grammar, Scenario } from "../core/types.ts";
 import { loadGrammar } from "../core/validate.ts";
 import type { Pool } from "../db/pool.ts";
@@ -217,10 +217,21 @@ async function applyEvent(pool: Pool, g: Grammar, sessionId: string, ev: any) {
           addTrust(g, st, String(ev.player), String(ev.npc), ev.delta);
           result = { trust: st.players[ev.player].trust[ev.npc] };
           break;
+        case "move":
+          moveTo(s, st, String(ev.player), String(ev.location));
+          result = { location: String(ev.location) };
+          break;
+        case "vote":
+          castVote(s, st, String(ev.player), String(ev.route));
+          result = { votes: st.votes };
+          break;
         case "clue":
+          requireAt(s, st, String(ev.player), s.clues.find((c) => c.id === ev.clue)?.location ?? "", "이 단서");
           result = { granted: collectClue(s, st, String(ev.player), String(ev.clue)) };
           break;
         case "talk": {
+          const target = s.npcs.find((n) => n.id === ev.npc);
+          if (target) requireAt(s, st, String(ev.player), target.location, target.name);
           const r = startTalk(s, g, st, String(ev.player), String(ev.npc), Date.now());
           const npc = s.npcs.find((n) => n.id === r.npc)!;
           result = { npc: r.npc, name: npc.name, intro: introFor(row.texts, npc.intro_text, r.trust), secret: r.secret, gained: r.gained, trust: r.trust };
@@ -230,14 +241,15 @@ async function applyEvent(pool: Pool, g: Grammar, sessionId: string, ev: any) {
           result = { released: endTalk(st, String(ev.player), String(ev.npc)) };
           break;
         case "meeting": {
-          if (typeof ev.choices !== "object" || ev.choices === null) throw new HttpError(400, "choices가 필요하다");
-          const r = resolveMeeting(s, g, st, ev.choices);
+          const choices = ev.choices ?? st.votes;
+          if (typeof choices !== "object" || choices === null || Object.keys(choices).length === 0) throw new HttpError(400, "choices가 필요하거나 먼저 투표해야 한다");
+          const r = resolveMeeting(s, g, st, choices);
           next = r.state;
           result = { route: r.route.id, route_name: r.route.name, epilogue: row.texts[r.route.epilogue_text_id] ?? null };
           break;
         }
         default:
-          throw new HttpError(400, "type은 trust, clue, talk, talk_end, meeting 중 하나여야 한다");
+          throw new HttpError(400, "type은 trust, clue, move, vote, talk, talk_end, meeting 중 하나여야 한다");
       }
     } catch (e) {
       if (e instanceof HttpError) throw e;

@@ -74,6 +74,8 @@ export interface PlayerState {
   clues: string[];
   /** NPC별 신뢰도를 올린 대화 횟수. 상한을 넘기면 대화해도 신뢰도가 오르지 않는다. */
   talks?: Record<string, number>;
+  /** 현재 있는 장소. 없으면(예전 세션) 첫 장소로 본다. */
+  location?: string;
 }
 
 export interface GameState {
@@ -83,6 +85,8 @@ export interface GameState {
   route: string | null;
   /** NPC별 대화 잠금. 한 NPC와는 한 번에 한 플레이어만 대화한다. until은 만료 시각(ms). */
   locks?: Record<string, { player: string; until: number }>;
+  /** 마을 회의 전에 각 플레이어가 정한 선택(플레이어 id → 루트 id). */
+  votes?: Record<string, string>;
 }
 
 export type ScenarioTexts = Record<string, string>;

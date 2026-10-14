@@ -62,7 +62,7 @@ Docker 없이 실행하려면 PostgreSQL을 직접 띄우고 `DATABASE_URL=postg
 
 ### 웹에서 플레이
 
-API 서버를 띄우고 브라우저로 `http://localhost:8080/`을 열면 게시된 시나리오를 골라 바로 플레이할 수 있다(별도 빌드 없음). 장소 이동, NPC 대화(대화할수록 신뢰도 상승, 상한 있음), 단서 조사, 마을 회의 결말까지 한 판이 돌아간다. 시작하면 나오는 초대 링크로 두 번째 플레이어(`p2`)가 같은 세션에 들어올 수 있고, 새로고침해도 세션이 유지된다. 시나리오가 없으면 `POST /seeds`로 만든 뒤 워커를 돌린다. 클라이언트는 `src/api/play.html` 한 파일이다.
+API 서버를 띄우고 브라우저로 `http://localhost:8080/`을 열면 게시된 시나리오를 골라 바로 플레이할 수 있다(별도 빌드 없음). 장소 이동, NPC 대화(대화할수록 신뢰도 상승, 상한 있음), 단서 조사, 마을 회의 결말까지 한 판이 돌아간다. 장소를 옮겨야 그곳의 NPC와 대화하고 단서를 조사할 수 있다. 마을 회의 전에 각자 투표하고 "회의 확정"으로 결말을 낸다. 시작하면 나오는 초대 링크로 두 번째 플레이어(`p2`)가 같은 세션에 들어올 수 있고, 새로고침해도 세션이 유지된다. 시나리오가 없으면 `POST /seeds`로 만든 뒤 워커를 돌린다. 클라이언트는 `src/api/play.html` 한 파일이다.
 
 ### API
 
@@ -75,9 +75,11 @@ API 서버를 띄우고 브라우저로 `http://localhost:8080/`을 열면 게�
 | `POST /scenarios/:id/sessions` | `{players:["p1","p2"]}`로 플레이 세션 생성 |
 | `GET /sessions/:id` | 세션 상태 |
 | `GET /review`, `GET /reviews`, `GET /reviews/:id`, `POST /reviews/:id/decision`, `GET /reviews/stats` | 사람 검토 화면과 API |
-| `POST /sessions/:id/events` | `{type:"trust"\|"clue"\|"talk"\|"talk_end"\|"meeting", ...}`를 서버가 판정해 적용 |
+| `POST /sessions/:id/events` | `{type:"trust"\|"clue"\|"move"\|"vote"\|"talk"\|"talk_end"\|"meeting", ...}`를 서버가 판정해 적용 |
 
 `talk`(`{player, npc}`)은 NPC 소개 문구와 신뢰도 상승분(대화 1회 +5, 플레이어·NPC별 6회까지), 그리고 비밀 공개 조건(신뢰도 또는 단서)을 만족했을 때의 비밀을 돌려준다. 한 NPC와는 한 번에 한 플레이어만 대화할 수 있어서 다른 플레이어가 잡고 있으면 409이고, 잠금은 60초 뒤 자동으로 풀리거나 `talk_end`로 푼다. 잠금은 세션 상태에 저장되므로 재접속해도 유지된다.
+
+`move`(`{player, location}`)로 장소를 옮기고, `vote`(`{player, route}`)로 회의 선택을 정한다. `meeting`은 `choices` 없이 부르면 저장된 투표로 결말을 낸다. `talk`와 `clue`는 플레이어가 해당 장소에 있어야 한다.
 
 `trust` 이벤트는 개발용이다. 신뢰도를 올리는 실제 행동(부탁 수행, 대화)은 아직 시나리오 데이터에 없다.
 
