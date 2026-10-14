@@ -216,6 +216,28 @@ test("API: 접근(approach)은 날을 쓰고 도와주기는 이틀이 든다", 
   });
 });
 
+test("API: 마을 경영 배분은 하루를 쓰고, 숲이 무너지면 대체 결말로 끝난다", { skip }, async () => {
+  await withApi(undefined, async (call) => {
+    const seeded = await call("POST", "/seeds", { theme: "sim" });
+    await drain(deps());
+    const sid = (await call("GET", `/jobs/${seeded.body.job_id}`)).body.scenario_id;
+    const sc = (await call("GET", `/scenarios/${sid}`)).body.scenario;
+    const clock = sc.conflict.clock;
+    const id = (await call("POST", `/scenarios/${sid}/sessions`, { players: ["p1"] })).body.session_id;
+    const ev = (b: unknown) => call("POST", `/sessions/${id}/events`, b);
+    assert.equal((await ev({ type: "allocate", player: "p1", plan: { mine: 9 } })).status, 400);
+    const a = await ev({ type: "allocate", player: "p1", plan: { guard: 3 } });
+    assert.equal(a.status, 200);
+    assert.equal(a.body.state.shared[clock.var], clock.start - 1);
+    let last: any = a;
+    for (let i = 0; i < 40 && !last.body.collapse && last.status === 200 && !last.body.state.route; i++) last = await ev({ type: "allocate", player: "p1", plan: { mine: 3 } });
+    assert.ok(last.body.collapse, "계속 채굴하면 숲이 무너져야 한다");
+    assert.equal(last.body.state.route, last.body.collapse.route);
+    assert.equal(last.body.state.route, sc.routes.find((r: any) => r.fallback).id); // 붕괴는 대체 결말
+    assert.equal((await ev({ type: "allocate", player: "p1", plan: {} })).status, 409);
+  });
+});
+
 test("API: 두 플레이어의 NPC 대화 잠금과 재접속 후 상태 유지", { skip }, async () => {
   await withApi(undefined, async (call) => {
     const seeded = await call("POST", "/seeds", { theme: "talk lock" });

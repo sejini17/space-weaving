@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { addTrust, APPROACH_DAYS, approach, type ApproachKind, castVote, collectClue, createState, endTalk, introFor, moveTo, requireAt, resolveMeeting, spendDay, startTalk, TalkLockedError } from "../core/executor.ts";
+import { addTrust, allocate, APPROACH_DAYS, approach, type ApproachKind, castVote, collectClue, createState, endTalk, introFor, moveTo, requireAt, resolveMeeting, spendDay, startTalk, TalkLockedError } from "../core/executor.ts";
 import type { GameState, Grammar, Scenario } from "../core/types.ts";
 import { loadGrammar } from "../core/validate.ts";
 import type { Pool } from "../db/pool.ts";
@@ -82,6 +82,10 @@ export function createApi(pool: Pool, grammar: Grammar = loadGrammar(), opts: { 
       );
       if (!r.rows[0]) throw new HttpError(404, "없는 작업");
       return send(res, 200, { ...r.rows[0], id: Number(r.rows[0].id) });
+    }
+
+    if (m === "GET" && url.pathname === "/grammar") {
+      return send(res, 200, { state_vars: grammar.state_vars, sim: grammar.sim ?? null });
     }
 
     if (m === "GET" && (url.pathname === "/" || url.pathname === "/play")) {
@@ -244,6 +248,11 @@ async function applyEvent(pool: Pool, g: Grammar, sessionId: string, ev: any) {
           result = { ...r, name: target!.name };
           break;
         }
+        case "allocate": {
+          const r = allocate(s, g, st, ev.plan);
+          result = { applied: r.applied, event: r.event, collapse: r.collapse && { text: r.collapse.text, route: r.collapse.meeting.route.id, route_name: r.collapse.meeting.route.name, epilogue: row.texts[r.collapse.meeting.route.epilogue_text_id] ?? null } };
+          break;
+        }
         case "talk_end":
           result = { released: endTalk(st, String(ev.player), String(ev.npc)) };
           break;
@@ -256,10 +265,10 @@ async function applyEvent(pool: Pool, g: Grammar, sessionId: string, ev: any) {
           break;
         }
         default:
-          throw new HttpError(400, "type은 trust, clue, move, vote, talk, approach, talk_end, meeting 중 하나여야 한다");
+          throw new HttpError(400, "type은 trust, clue, move, vote, talk, approach, allocate, talk_end, meeting 중 하나여야 한다");
       }
       // 이동·대화·조사는 하루를 쓴다. 시계가 0이 되면 회의가 자동으로 열린다.
-      if (ev.type === "move" || ev.type === "talk" || ev.type === "clue" || ev.type === "approach") {
+      if (ev.type === "move" || ev.type === "talk" || ev.type === "clue" || ev.type === "approach" || ev.type === "allocate") {
         const days = ev.type === "approach" ? APPROACH_DAYS[String(ev.kind) as ApproachKind] : 1;
         let timeout = null;
         for (let i = 0; i < days && !timeout; i++) timeout = spendDay(s, g, st);

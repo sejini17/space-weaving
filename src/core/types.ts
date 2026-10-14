@@ -67,6 +67,16 @@ export interface Grammar {
   npc_statuses: string[];
   var_ops: string[];
   asset_tags: { locations: string[]; characters: string[] };
+  sim?: Sim;
+}
+
+export interface Sim {
+  labor_per_day: number;
+  actions: { id: string; name: string; effects: Effect[] }[];
+  /** 하루가 끝날 때마다 무조건 적용(유지비). */
+  upkeep?: Effect[];
+  collapse?: { var: string; op: "lte" | "gte"; value: number; text: string }[];
+  events?: { id: string; chance: number; text: string; effects: Effect[] }[];
 }
 
 export interface PlayerState {

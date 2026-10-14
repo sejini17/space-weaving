@@ -106,3 +106,35 @@ test("접근은 대화 잠금을 쓰지만 도와주기는 잠금과 무관하�
   assert.equal(approach(s, g, st, "p2", doyun, "help", 1).ok, true);
   assert.throws(() => approach(s, g, st, "p1", doyun, "dance" as any, 2), /unknown approach/);
 });
+
+import { allocate } from "../src/core/executor.ts";
+
+test("마을 경영: 배치한 일손만큼 효과가 적용되고 유지비가 나간다", () => {
+  const st = fresh();
+  const r = allocate(s, g, st, { mine: 2, guard: 1 }, () => 1); // 사건 없음
+  assert.deepEqual(r.applied.map((a) => [a.id, a.count]), [["mine", 2], ["guard", 1]]);
+  assert.equal(r.event, null);
+  assert.equal(st.shared.heart_output, 2 * 6 - 2); // 채굴 2 + 유지비 -2
+  assert.equal(st.shared.forest_health, 100 - 2 * 5 + 6 > 100 ? 100 : 100 - 2 * 5 + 6);
+});
+
+test("마을 경영: 일손 한도 초과, 모르는 행동, 음수는 거절한다", () => {
+  const st = fresh();
+  assert.throws(() => allocate(s, g, st, { mine: 4 }), /일손/);
+  assert.throws(() => allocate(s, g, st, { dance: 1 }), /unknown action/);
+  assert.throws(() => allocate(s, g, st, { mine: -1 }), /0 이상/);
+  assert.throws(() => allocate(s, g, st, { mine: 1.5 }), /정수/);
+  assert.equal(st.shared.heart_output, 0); // 거절되면 아무것도 바뀌지 않는다
+});
+
+test("마을 경영: 사건은 확률로 일어나고 숲 건강이 0이면 대체 결말로 끝난다", () => {
+  const st = fresh();
+  const r = allocate(s, g, st, {}, () => 0); // 첫 사건(정전) 발생
+  assert.equal(r.event?.id, "blackout");
+  assert.equal(st.shared.heart_output, 0); // 0 아래로 내려가지 않는다
+  const st2 = fresh();
+  st2.shared.forest_health = 4;
+  const c = allocate(s, g, st2, { mine: 1 }, () => 1);
+  assert.ok(c.collapse);
+  assert.equal(st2.route, s.routes.find((x) => x.fallback)!.id);
+});
