@@ -66,7 +66,6 @@ async function enter(session, scenarioId) {
   if (!st.state.players[me]) throw new Error("이 세션에 없는 플레이어");
   sc = s.scenario; texts = s.texts; sid = session; state = st.state;
   save("sw.session", sid); save("sw.player", me); save("sw.scenario", scenarioId);
-  loc = loc && sc.locations.some((l) => l.id === loc) ? loc : sc.locations[0].id;
   logLines = [];
   render();
 }
@@ -77,26 +76,42 @@ const fail = (e) => say(esc(e.message), "err");
 
 function render() {
   const p = state.players[me];
+  loc = p.location ?? sc.locations[0].id;
   const done = !!state.route;
   const invite = `${location.origin}/play?session=${sid}&p=${me === "p1" ? "p2" : "p1"}&scenario=${encodeURIComponent(sc.scenario_id)}`;
   $app.innerHTML = `
     <h1>${esc(sc.premise)}</h1>
     <div class="muted">플레이어 ${esc(me)} · 시계 ${esc(sc.conflict.clock.var)}=${esc(state.shared[sc.conflict.clock.var])} · <a href="${esc(invite)}" target="_blank">상대 초대 링크</a> · <a href="#" id="reset">새로 시작</a></div>
     <p><b>${esc(sc.conflict.question)}</b></p>
-    <div class="row">${sc.locations.map((l) => `<button data-loc="${esc(l.id)}" class="${l.id === loc ? "on" : ""}">${esc(l.name)}</button>`).join("")}</div>
+    <div class="row">${sc.locations.map((l) => `<button data-loc="${esc(l.id)}" class="${l.id === loc ? "on" : ""}">${esc(l.name)}${others(l.id)}</button>`).join("")}</div>
     <h2>이곳의 사람들</h2>
     ${sc.npcs.filter((n) => n.location === loc).map((n) => npcCard(n, p, done)).join("") || `<p class="muted">아무도 없다.</p>`}
     <h2>이곳의 단서</h2>
     ${sc.clues.filter((c) => c.location === loc).map((c) => clueCard(c, p, done)).join("") || `<p class="muted">단서가 없다.</p>`}
     <div id="log">${logLines.join("") || `<p class="muted">누군가에게 말을 걸어 보세요.</p>`}</div>
     <h2>마을 회의</h2>
-    ${done ? meetingResult() : `<p class="muted">선택은 조건(신뢰도·단서)을 채워야 유효하다. 못 채우면 대체 결말로 간다.</p><div class="row">${sc.routes.filter((r) => !r.fallback).map((r) => `<button data-route="${esc(r.id)}">${esc(r.id)}. ${esc(r.name)}</button>`).join("")}</div>`}
+    ${done ? meetingResult() : meetingPanel()}
   `;
-  $app.querySelectorAll("[data-loc]").forEach((b) => (b.onclick = () => { loc = b.dataset.loc; render(); }));
+  $app.querySelectorAll("[data-loc]").forEach((b) => (b.onclick = () => go(b.dataset.loc)));
   $app.querySelectorAll("[data-talk]").forEach((b) => (b.onclick = () => talk(b.dataset.talk)));
   $app.querySelectorAll("[data-clue]").forEach((b) => (b.onclick = () => clue(b.dataset.clue)));
-  $app.querySelectorAll("[data-route]").forEach((b) => (b.onclick = () => meet(b.dataset.route)));
+  $app.querySelectorAll("[data-route]").forEach((b) => (b.onclick = () => vote(b.dataset.route)));
+  const mb = document.getElementById("meet"); if (mb) mb.onclick = meet;
+  const rb = document.getElementById("refresh"); if (rb) rb.onclick = async (e) => { e.preventDefault(); await refresh().catch(() => {}); render(); };
   document.getElementById("reset").onclick = (e) => { e.preventDefault(); save("sw.session", ""); sid = null; lobby(); };
+}
+
+const others = (locId) => {
+  const who = Object.entries(state.players).filter(([id, pl]) => id !== me && (pl.location ?? sc.locations[0].id) === locId).map(([id]) => id);
+  return who.length ? ` · ${who.map(esc).join(", ")}` : "";
+};
+function meetingPanel() {
+  const votes = state.votes ?? {}, mine = votes[me];
+  const all = Object.keys(state.players);
+  return `<p class="muted">선택은 조건(신뢰도·단서)을 채워야 유효하다. 못 채우면 대체 결말로 간다. 모두 투표했는지 확인한 뒤 확정하세요.</p>
+    <div class="row">${sc.routes.filter((r) => !r.fallback).map((r) => `<button data-route="${esc(r.id)}" class="${mine === r.id ? "on" : ""}">${esc(r.id)}. ${esc(r.name)}</button>`).join("")}</div>
+    <p class="muted">투표 현황: ${all.map((id) => `${esc(id)} ${votes[id] ? `→ ${esc(votes[id])}` : "(미정)"}`).join(" · ")} <a href="#" id="refresh">새로고침</a></p>
+    <button id="meet" ${mine ? "" : "disabled"}>회의 확정</button>`;
 }
 
 const MAX_TRUST = 100;
@@ -136,12 +151,17 @@ async function clue(id) {
   } catch (e) { fail(e); }
   render();
 }
-async function meet(route) {
+async function go(location) {
+  try { state = (await ev({ type: "move", location })).state; } catch (e) { fail(e); }
+  render();
+}
+async function vote(route) {
+  try { state = (await ev({ type: "vote", route })).state; } catch (e) { fail(e); }
+  render();
+}
+async function meet() {
   if (!confirm("회의를 열면 결말이 확정됩니다. 계속할까요?")) return;
-  try {
-    const r = await ev({ type: "meeting", choices: { [me]: route } });
-    state = r.state;
-  } catch (e) { fail(e); await refresh().catch(() => {}); }
+  try { state = (await ev({ type: "meeting" })).state; } catch (e) { fail(e); await refresh().catch(() => {}); }
   render();
 }
 

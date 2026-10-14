@@ -10,7 +10,7 @@ export function createState(s: Scenario, g: Grammar, playerIds: string[]): GameS
   for (const pid of playerIds) {
     const trust: Record<string, number> = {};
     for (const n of s.npcs) trust[n.id] = n.initial_trust ?? g.per_player.trust.init;
-    players[pid] = { trust, clues: [] };
+    players[pid] = { trust, clues: [], location: s.locations[0].id };
   }
   const npcStatus = Object.fromEntries(s.npcs.map((n) => [n.id, "alive"]));
   return { shared, npcStatus, players, route: null };
@@ -194,4 +194,28 @@ export function endTalk(st: GameState, pid: string, npcId: string): boolean {
   if (!lock || lock.player !== pid) return false;
   delete st.locks![npcId];
   return true;
+}
+
+export const locationOf = (s: Scenario, st: GameState, pid: string) => player(st, pid).location ?? s.locations[0].id;
+
+export function moveTo(s: Scenario, st: GameState, pid: string, loc: string) {
+  if (!s.locations.some((l) => l.id === loc)) throw new Error(`unknown location: ${loc}`);
+  player(st, pid).location = loc;
+}
+
+/** 플레이어가 그 장소에 있어야 한다. 아니면 오류. */
+export function requireAt(s: Scenario, st: GameState, pid: string, loc: string, what: string) {
+  const here = locationOf(s, st, pid);
+  if (here !== loc) {
+    const name = (id: string) => s.locations.find((l) => l.id === id)?.name ?? id;
+    throw new Error(`${what}은(는) ${name(loc)}에 가야 할 수 있다 (지금은 ${name(here)})`);
+  }
+}
+
+/** 투표. 대체 결말은 고를 수 없다. 같은 플레이어가 다시 투표하면 바뀐다. */
+export function castVote(s: Scenario, st: GameState, pid: string, routeId: string) {
+  player(st, pid);
+  const r = s.routes.find((x) => x.id === routeId);
+  if (!r || r.fallback) throw new Error(`고를 수 없는 선택: ${routeId}`);
+  (st.votes ??= {})[pid] = routeId;
 }

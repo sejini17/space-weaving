@@ -122,10 +122,20 @@ test("API: 시드 등록 → 생성 → 시나리오 조회 → 세션 플레이
     // 신뢰도가 모자라면 대체 결말
     assert.equal((await call("POST", `/sessions/${id}/events`, { type: "trust", player: "p1", npc: "nobody", delta: 5 })).status, 400);
     assert.equal((await call("POST", `/sessions/${id}/events`, { type: "trust", player: "p1", npc: "vex", delta: gte("vex") })).status, 200);
+    // 단서는 그 장소에 있어야 얻는다
+    assert.equal((await call("POST", `/sessions/${id}/events`, { type: "clue", player: "p1", clue: "heart_log" })).status, 400);
+    assert.equal((await call("POST", `/sessions/${id}/events`, { type: "move", player: "p1", location: "nowhere" })).status, 400);
+    assert.equal((await call("POST", `/sessions/${id}/events`, { type: "move", player: "p1", location: "heart_room" })).status, 200);
     assert.equal((await call("POST", `/sessions/${id}/events`, { type: "clue", player: "p1", clue: "heart_log" })).body.granted, true);
     assert.equal((await call("POST", `/sessions/${id}/events`, { type: "clue", player: "p1", clue: "heart_log" })).body.granted, false);
 
-    const meeting = await call("POST", `/sessions/${id}/events`, { type: "meeting", choices: { p1: "C", p2: "A" } });
+    // 투표 없이 회의를 열 수 없고, 대체 결말에는 투표할 수 없다
+    assert.equal((await call("POST", `/sessions/${id}/events`, { type: "meeting" })).status, 400);
+    assert.equal((await call("POST", `/sessions/${id}/events`, { type: "vote", player: "p1", route: "A_bad" })).status, 400);
+    await call("POST", `/sessions/${id}/events`, { type: "vote", player: "p1", route: "C" });
+    const v2 = await call("POST", `/sessions/${id}/events`, { type: "vote", player: "p2", route: "A" });
+    assert.deepEqual(v2.body.votes, { p1: "C", p2: "A" });
+    const meeting = await call("POST", `/sessions/${id}/events`, { type: "meeting" });
     assert.equal(meeting.status, 200);
     assert.equal(meeting.body.route, "C");
     assert.match(meeting.body.epilogue, /벡스/);
@@ -176,9 +186,13 @@ test("API: 두 플레이어의 NPC 대화 잠금과 재접속 후 상태 유지"
     assert.match(a.body.intro, /환영/);
     assert.equal(a.body.secret, null);
     // 동시에 같은 NPC에 대화를 걸면 하나만 성공한다
+    assert.equal((await ev({ type: "talk", player: "p2", npc: "maru" })).status, 400); // 다른 장소의 NPC
+    await ev({ type: "move", player: "p2", location: "heart_room" });
     const [b, c] = await Promise.all([ev({ type: "talk", player: "p2", npc: "doyun" }), ev({ type: "talk", player: "p2", npc: "maru" })]);
-    assert.equal(b.status, 409);
+    assert.equal(b.status, 400); // p2는 이제 심장실에 있어 촌장과 대화할 수 없다
     assert.equal(c.status, 200);
+    await ev({ type: "move", player: "p2", location: "lighthouse_village" });
+    assert.equal((await ev({ type: "talk", player: "p2", npc: "doyun" })).status, 409); // 같은 NPC는 p1이 잡고 있다
     // 재접속(재조회)해도 잠금이 서버에 남아 있다
     assert.equal((await call("GET", `/sessions/${id}`)).body.state.locks.doyun.player, "p1");
     assert.equal((await ev({ type: "talk_end", player: "p1", npc: "doyun" })).body.released, true);
