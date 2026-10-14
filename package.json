@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs tests/*.test.ts",
+    "eval": "node bin/eval.ts",
     "api": "node bin/api.ts",
     "worker": "node bin/worker.ts",
     "migrate": "node bin/migrate.ts"
