@@ -18,7 +18,8 @@ export function loadStrategyScenarios(): Record<string, E.StrategyScenario> {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const asset = (n: string) => readFileSync(new URL(`./${n}`, import.meta.url), "utf8");
-const pages: Record<string, string> = { "": asset("hub.html"), colony: asset("strategy.html"), arena: asset("arena.html"), expedition: asset("expedition.html") };
+const pages: Record<string, string> = { "": asset("hub.html"), colony: asset("strategy.html"), arena: asset("arena.html"), expedition: asset("expedition.html"), tps: asset("tps.html") };
+const threeJs = readFileSync(new URL("./vendor/three.module.min.js", import.meta.url), "utf8");
 const commonJs = asset("common.js");
 
 export interface Reply { status: number; body?: unknown; html?: string; js?: string }
@@ -33,6 +34,7 @@ export async function strategyRoute(
 
   if (method === "GET" && parts.length === 1) return { status: 200, html: pages[""] };
   if (method === "GET" && parts.length === 2 && parts[1] in pages) return { status: 200, html: pages[parts[1]] };
+  if (method === "GET" && parts[1] === "three.js") return { status: 200, js: threeJs };
   if (method === "GET" && parts[1] === "common.js") return { status: 200, js: commonJs };
   if (method === "GET" && parts[1] === "scenarios" && parts.length === 2)
     return { status: 200, body: Object.values(scenarios).map((s) => ({ scenario_id: s.scenario_id, title: s.title, premise: s.premise, planet: s.planet, mode: s.mode ?? "colony", style: s.style, variants: s.variants?.length ?? 0 })) };

@@ -53,8 +53,8 @@
 <script>
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const MODE = { rpg: ["🧭 탐험 · 대화 RPG", "마을을 돌아다니며 사람들과 대화하고 신뢰를 쌓아 결말을 정한다.", "🧭 RPG"], colony: ["🏗 경영 · 방어", "자원과 건물을 굴려 정해진 턴을 버티고 습격을 막는다.", "🏗 경영"], arena: ["🔫 실시간 슈팅", "직접 움직이고 쏘며 웨이브를 막고 보스를 쓰러뜨린다.", "🔫 슈팅"], expedition: ["🤿 잠수 모험", "산소를 아끼며 더 깊이 갈지 정하고 괴물과 주사위로 겨룬다.", "🤿 잠수"] };
-const PATH = { colony: "colony", arena: "arena", expedition: "expedition" };
+const MODE = { rpg: ["🧭 탐험 · 대화 RPG", "마을을 돌아다니며 사람들과 대화하고 신뢰를 쌓아 결말을 정한다.", "🧭 RPG"], colony: ["🏗 경영 · 방어", "자원과 건물을 굴려 정해진 턴을 버티고 습격을 막는다.", "🏗 경영"], arena: ["🔫 실시간 슈팅", "직접 움직이고 쏘며 웨이브를 막고 보스를 쓰러뜨린다.", "🔫 슈팅"], expedition: ["🤿 잠수 모험", "산소를 아끼며 더 깊이 갈지 정하고 괴물과 주사위로 겨룬다.", "🤿 잠수"], tps: ["🎯 3D 슈팅 (TPS)", "어깨 너머 시점으로 걷고 조준해 쏜다. 바위를 엄폐 삼아 웨이브를 막고 보스를 쓰러뜨린다.", "🎯 TPS"] };
+const PATH = { colony: "colony", arena: "arena", expedition: "expedition", tps: "tps" };
 let planets = [], sel = null, seed = Math.floor(Math.random() * 9000) + 1000;
 FX.stars($("#sky"), 90);
 

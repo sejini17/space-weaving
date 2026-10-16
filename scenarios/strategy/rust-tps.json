@@ -1,0 +1,38 @@
+{
+  "scenario_id": "rust-tps",
+  "planet": "rust",
+  "mode": "tps",
+  "title": "녹슨 평원 — 폐기 전차 전선",
+  "style": "어깨 너머 시점으로 걸으며 쏘는 3D 로우폴리 TPS (웨이브마다 강화 카드 선택, 마지막엔 보스)",
+  "premise": "전쟁이 끝난 뒤에도 멈추지 않는 자동 병기들이 녹슨 평원을 떠돈다. 회수선이 올 때까지 바위 틈을 오가며 놈들을 쓰러뜨려라.",
+  "waves": 6,
+  "variants": [
+    {
+      "label": "붉은 사구 순찰대",
+      "blurb": "낮은 모래언덕 위로 빠른 정찰 드론이 몰려온다. 엄폐보다 이동이 낫다.",
+      "terrain": "dunes",
+      "relief": 3.2,
+      "rocks": 26,
+      "weights": { "drone": 7, "walker": 2, "gunner": 1 },
+      "player": { "fire_ms": 120, "damage": 1, "hp": 8 }
+    },
+    {
+      "label": "첨탑 숲 포위전",
+      "blurb": "솟은 바위 첨탑이 시야를 가린다. 기둥을 끼고 돌며 포병을 먼저 잡아라.",
+      "terrain": "spires",
+      "relief": 2.2,
+      "rocks": 44,
+      "weights": { "drone": 2, "walker": 2, "gunner": 6 },
+      "player": { "fire_ms": 150, "damage": 1, "hp": 8 }
+    },
+    {
+      "label": "고철 거신 행진",
+      "blurb": "느리고 단단한 보행 전차들이 줄지어 온다. 한 발 한 발이 무겁다.",
+      "terrain": "mesas",
+      "relief": 4.2,
+      "rocks": 18,
+      "weights": { "drone": 1, "walker": 7, "gunner": 2 },
+      "player": { "fire_ms": 260, "damage": 3, "hp": 9 }
+    }
+  ]
+}
