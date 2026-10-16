@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>녹슨 평원 - TPS</title>
+<style>
+  body { background: #0b0907; user-select: none; -webkit-user-select: none; } main { max-width: 1000px; margin: 0 auto; padding: 10px; }
+  h1 { font-size: 18px; margin: 0; } .hint { color: #b9a592; font-size: 13px; }
+  .wrap { position: relative; margin-top: 8px; width: 100%; aspect-ratio: 16 / 10; max-height: 78vh; background: #000; border: 1px solid #4a3326; border-radius: 10px; overflow: hidden; touch-action: none; }
+  .wrap.full { position: fixed; inset: 0; z-index: 40; max-height: none; aspect-ratio: auto; border: 0; border-radius: 0; margin: 0; height: 100dvh; }
+  canvas#gl { width: 100%; height: 100%; display: block; filter: none !important; cursor: crosshair; }
+  .hud { position: absolute; pointer-events: none; font-weight: 700; text-shadow: 0 1px 3px #000; }
+  #stats { left: 12px; top: 10px; font-size: 15px; line-height: 1.5; } #hearts { right: 56px; top: 8px; font-size: 18px; letter-spacing: 2px; }
+  #dash { right: 56px; top: 36px; width: 110px; height: 7px; background: #0008; border-radius: 4px; overflow: hidden; } #dash i { display: block; height: 100%; background: #8ef; }
+  #cross { left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 2px solid #fffc; border-radius: 50%; } #cross::after { content: ""; position: absolute; left: 8px; top: 8px; width: 2px; height: 2px; background: #fff; }
+  #banner { left: 0; right: 0; top: 22%; text-align: center; font-size: 30px; color: #ffd9a0; transition: opacity .4s; opacity: 0; }
+  #boss { left: 20%; right: 20%; top: 12px; height: 10px; background: #0009; border-radius: 5px; overflow: hidden; display: none; } #boss i { display: block; height: 100%; background: #e5533d; }
+  #hurt { inset: 0; background: radial-gradient(transparent 45%, #ff1a0088); opacity: 0; transition: opacity .25s; } #perf { left: 12px; bottom: 8px; font: 12px monospace; color: #9f9; display: none; }
+  .ov { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: #000b; text-align: center; padding: 14px; z-index: 5; }
+  .ov h2 { margin: 0; font-size: 26px; } .cards { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; } .cards button { width: 170px; text-align: center; padding: 14px 8px; border-color: #e0833d; animation: fadein .4s both; } .cards button b { display: block; font-size: 17px; margin-bottom: 4px; }
+  .touch { position: absolute; inset: 0; z-index: 3; display: none; } .touch .btn { position: absolute; border-radius: 50%; background: #fff2; border: 2px solid #fff6; color: #fff; font-weight: 800; display: flex; align-items: center; justify-content: center; touch-action: none; }
+  #fire { right: 22px; bottom: 28px; width: 92px; height: 92px; } #dashbtn { right: 126px; bottom: 20px; width: 62px; height: 62px; font-size: 12px; }
+  #stick { position: absolute; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; border: 2px solid #fff5; background: #fff1; display: none; } #stick i { position: absolute; left: 35px; top: 35px; width: 40px; height: 40px; border-radius: 50%; background: #fff6; }
+  #fsbtn { position: absolute; right: 8px; bottom: 8px; z-index: 6; padding: 4px 8px; font-size: 12px; }
+</style></head>
+<body><script src="/theme.js"></script><script>(() => { const v = Number(new URLSearchParams(location.search).get("seed")); window.__seed = v > 0 ? Math.floor(v) : undefined; })();</script>
+<script src="/strategy/common.js"></script>
+<main><div class="row"><h1 id="title">🎯 녹슨 평원</h1><span class="muted"><a href="/">← 은하 지도</a></span></div><p class="muted" id="blurb"></p>
+<div class="wrap" id="wrap"><canvas id="gl"></canvas>
+  <div class="hud" id="stats"></div><div class="hud" id="hearts"></div><div class="hud" id="dash"><i></i></div><div class="hud" id="cross"></div><div class="hud" id="banner"></div><div class="hud" id="boss"><i></i></div><div class="hud" id="hurt"></div><div class="hud" id="perf"></div>
+  <div class="touch" id="touch"><div id="stick"><i></i></div><div class="btn" id="dashbtn">대시</div><div class="btn" id="fire">발사</div></div>
+  <button id="fsbtn">전체 화면</button><div class="ov" id="ov"><p class="muted">불러오는 중…</p></div></div>
+<p class="hint">이동 WASD · 조준 마우스(클릭하면 시점 고정) · 발사 클릭 · 대시 Space/Shift(무적) · 모바일: 왼쪽 드래그 이동, 오른쪽 드래그 조준, 발사 버튼</p></main>
+<script type="module">
+import * as THREE from "/strategy/three.js";
+const $ = (id) => document.getElementById(id), wrap = $("wrap"), cv = $("gl"), ov = $("ov");
+const coarse = matchMedia("(pointer: coarse)").matches, debug = new URLSearchParams(location.search).has("debug");
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, TAU = Math.PI * 2;
+let game, cfg, V, R, S, mode = "loading", seed = 1;
+const perf = { fps: 0, tris: 0, calls: 0, pr: 1, ms: 0 };
+
+/* ---------- 렌더러 ---------- */
+const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: "high-performance" });
+let maxPr = Math.min(devicePixelRatio || 1, coarse ? 1.25 : 1.75); perf.pr = maxPr;
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(66, 1.6, 0.3, 150);
+function resize() { const w = wrap.clientWidth, h = wrap.clientHeight; renderer.setPixelRatio(perf.pr); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+new ResizeObserver(resize).observe(wrap);
+
+/* ---------- 월드 (시드로 지형·색·바위·적 배치가 정해진다) ---------- */
+const HALF = 76, PW = 160, TERR = 56;
+let height = () => 0, rocks = [];
+const TH = window.Theme && window.__seed ? Theme.make(window.__seed) : null;
+const PAL = TH ? TH.palette : { bg0: "#2a1a10", bg1: "#6b4a30", ground: "#5a3a24", ground2: "#8a5a34", accent: "#ffb13d", accent2: "#ff6a2d", glow: "#ffd27a" };
+const mats = {}, lite = (c, l) => new THREE.Color(c).offsetHSL(0, 0, l);
+function buildWorld() {
+  const kind = V.terrain, rs = mulberry(seed ^ 0xa5a5), ox = rs() * 100, oz = rs() * 100;
+  const hash = (i, j) => { let h = Math.imul(((i * 374761393 + j * 668265263) ^ seed) | 0, 1274126177); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const vn = (x, z) => { const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz), a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
+  height = (x, z) => {
+    let n = vn(x * 0.04 + ox, z * 0.04 + oz) * 0.65 + vn(x * 0.11 + oz, z * 0.11 + ox) * 0.35;
+    if (kind === "dunes") n = n * 0.3 + (0.5 + 0.5 * Math.sin(x * 0.08 + n * 6)) * 0.7; else if (kind === "mesas") n = Math.floor(n * 4) / 4 * 0.85 + n * 0.15; else if (kind === "spires") n *= 0.6;
+    const d = Math.hypot(x, z), k = clamp((d - 8) / 16, 0, 1); return (n - 0.4) * V.relief * 2 * k * k * (3 - 2 * k);
+  };
+  scene.background = lite(PAL.bg1, 0.05); scene.fog = new THREE.Fog(lite(PAL.bg1, 0.05), 30, 120);
+  scene.add(new THREE.HemisphereLight(PAL.glow, lite(PAL.ground, 0.12), 1.9)); const sun = new THREE.DirectionalLight("#ffffff", 2.2); sun.position.set(40, 60, 20); scene.add(sun);
+  const geo = new THREE.PlaneGeometry(PW, PW, TERR, TERR); geo.rotateX(-Math.PI / 2); const p = geo.attributes.position, col = new Float32Array(p.count * 3), c1 = lite(PAL.ground, 0.14), c2 = lite(PAL.ground2, 0.2), t = new THREE.Color();
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), h = height(x, z); p.setY(i, h); t.copy(c1).lerp(c2, clamp(0.5 + h / (V.relief * 2.5) + (hash(i, 7) - 0.5) * 0.35, 0, 1)); col.set([t.r, t.g, t.b], i * 3); }
+  geo.setAttribute("color", new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals(); scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+  // 바위: 지형 종류에 따라 모양이 다르다 (인스턴스 한 번에 그림)
+  const g = kind === "spires" ? new THREE.ConeGeometry(1, 1, 5) : kind === "mesas" ? new THREE.CylinderGeometry(0.85, 1, 1, 6) : new THREE.DodecahedronGeometry(1, 0);
+  const inst = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ flatShading: true }), V.rocks), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  for (let i = 0, tries = 0; i < V.rocks && tries < 800; tries++) {
+    const x = (R() - 0.5) * 2 * 70, z = (R() - 0.5) * 2 * 70; if (Math.hypot(x, z) < 12 || rocks.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 4)) continue;
+    const r = kind === "spires" ? 1.1 + R() * 1.1 : kind === "mesas" ? 3 + R() * 3 : 1.4 + R() * 1.8, sy = kind === "spires" ? 6 + R() * 9 : kind === "mesas" ? 3 + R() * 3 : r * (0.8 + R() * 0.5), base = height(x, z) - 0.4;
+    e.set(0, R() * TAU, kind === "dunes" ? (R() - 0.5) * 0.5 : 0); q.setFromEuler(e); m4.compose(new THREE.Vector3(x, base + (kind === "dunes" ? sy * 0.5 : sy / 2), z), q, new THREE.Vector3(r, sy, r)); inst.setMatrixAt(i, m4);
+    inst.setColorAt(i, lite(PAL.ground2, 0.12 + R() * 0.1).offsetHSL((R() - 0.5) * 0.05, 0, 0)); rocks.push({ x, z, r: r * 0.95, top: base + (kind === "dunes" ? sy * 1.4 : sy) }); i++;
+  }
+  inst.count = rocks.length; scene.add(inst);
+  // 하늘의 달 (먼 배경, 안개 영향 없음)
+  const mg = new THREE.IcosahedronGeometry(1, 1); for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(mg, new THREE.MeshBasicMaterial({ color: new THREE.Color(PAL.glow).lerp(new THREE.Color("#fff"), 0.4 + i * 0.2), fog: false })); const a = R() * TAU; m.scale.setScalar(i ? 8 : 15); m.position.set(Math.cos(a) * 140, 38 + R() * 30, Math.sin(a) * 140); scene.add(m); }
+  const sg = new Float32Array(260 * 3); for (let i = 0; i < 260; i++) { const a = R() * TAU, b = 0.1 + R() * 1.3; sg.set([Math.cos(a) * Math.cos(b) * 145, Math.sin(b) * 145, Math.sin(a) * Math.cos(b) * 145], i * 3); }
+  const sgeo = new THREE.BufferGeometry(); sgeo.setAttribute("position", new THREE.BufferAttribute(sg, 3)); scene.add(new THREE.Points(sgeo, new THREE.PointsMaterial({ color: "#fff", size: 1.3, sizeAttenuation: false, fog: false })));
+  const L = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, flatShading: true, ...o }), B = (c) => new THREE.MeshBasicMaterial({ color: c, fog: false });
+  Object.assign(mats, { rust: L("#c0683a"), dark: L("#4a3a30"), steel: L("#8d8a85"), hero: L(PAL.accent), heroDark: L("#4a5b6d"), eye: B(PAL.accent2), glow: B(PAL.glow), bullet: B("#fff2b0"), ebullet: B(PAL.accent2), boss: L("#9a2f26") });
+}
+const G = { box: new THREE.BoxGeometry(1, 1, 1), octa: new THREE.OctahedronGeometry(1, 0), cone: new THREE.ConeGeometry(1, 1.6, 5), dodeca: new THREE.DodecahedronGeometry(1, 0), ico: new THREE.IcosahedronGeometry(1, 0), sph: new THREE.SphereGeometry(1, 6, 4), ring: new THREE.TorusGeometry(1, 0.12, 4, 10) };
+const mesh = (g, m, x = 0, y = 0, z = 0, sx = 1, sy = sx, sz = sx) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); return o; };
+
+/* ---------- 플레이어 / 적 모델 (전부 단순 도형 조합) ---------- */
+function heroModel() { const g = new THREE.Group(); g.add(mesh(G.box, mats.hero, 0, 1.05, 0, 0.8, 1, 0.5), mesh(G.box, mats.heroDark, 0, 0.35, 0, 0.7, 0.7, 0.45), mesh(G.box, mats.heroDark, 0, 1.78, 0, 0.45), mesh(G.box, mats.glow, 0, 1.8, -0.2, 0.36, 0.1, 0.1), mesh(G.box, mats.steel, 0.5, 1.15, -0.55, 0.14, 0.18, 1.1)); return g; }
+const KINDS = {
+  drone: { hp: 1, sp: 8.5, r: 0.7, dmg: 1, score: 10, hover: 1.5, make: () => { const g = new THREE.Group(); g.add(mesh(G.octa, mats.rust, 0, 0, 0, 0.7), mesh(G.sph, mats.eye, 0, 0, -0.55, 0.18)); return g; } },
+  walker: { hp: 7, sp: 3.4, r: 1.3, dmg: 2, score: 40, hover: 0, make: () => { const g = new THREE.Group(); g.add(mesh(G.box, mats.rust, 0, 1.9, 0, 1.9, 1.2, 1.6), mesh(G.box, mats.dark, -0.7, 0.7, 0, 0.4, 1.4, 0.4), mesh(G.box, mats.dark, 0.7, 0.7, 0, 0.4, 1.4, 0.4), mesh(G.box, mats.eye, 0, 2.1, -0.85, 0.9, 0.22, 0.1)); return g; } },
+  gunner: { hp: 3, sp: 4.6, r: 0.9, dmg: 1, score: 25, hover: 1.7, make: () => { const g = new THREE.Group(); g.add(mesh(G.cone, mats.steel, 0, 0, 0, 0.8), mesh(G.sph, mats.eye, 0, 0.2, -0.45, 0.22), mesh(G.box, mats.dark, 0, -0.2, -0.7, 0.2, 0.2, 0.9)); return g; } },
+  boss: { hp: 120, sp: 2.8, r: 3, dmg: 2, score: 600, hover: 0, make: () => { const g = new THREE.Group(); g.add(mesh(G.dodeca, mats.boss, 0, 3.6, 0, 3), mesh(G.ring, mats.eye, 0, 3.6, 0, 4.6), mesh(G.box, mats.dark, -1.8, 1.2, 0, 0.8, 2.4, 0.8), mesh(G.box, mats.dark, 1.8, 1.2, 0, 0.8, 2.4, 0.8), mesh(G.sph, mats.glow, 0, 3.8, -2.6, 0.7)); g.userData.ring = g.children[1]; return g; } },
+};
+const UPG = [
+  { n: "연사 강화", d: "발사 속도 +30%", f: (p) => (p.fire *= 0.7) }, { n: "화력 강화", d: "탄 피해 +1", f: (p) => p.dmg++ }, { n: "산탄", d: "한 번에 탄 +1 (최대 4)", f: (p) => (p.shots = Math.min(4, p.shots + 1)), ok: (p) => p.shots < 4 },
+  { n: "관통탄", d: "탄이 적 하나를 더 관통", f: (p) => p.pierce++ }, { n: "경량화", d: "이동 속도 +15%", f: (p) => (p.speed *= 1.15) }, { n: "강화 장갑", d: "최대 체력 +2, 전부 회복", f: (p) => { p.max += 2; p.hp = p.max; } },
+  { n: "부스터", d: "대시 재충전 -35%", f: (p) => (p.dashCd *= 0.65) }, { n: "수리 키트", d: "체력 3 회복", f: (p) => (p.hp = Math.min(p.max, p.hp + 3)) },
+];
+
+/* ---------- 입력 ---------- */
+const keys = {}, look = { yaw: 0, pitch: 0.12 }, stick = { x: 0, y: 0, id: null, ox: 0, oy: 0 }; let firing = false, lookId = null, lastLook = null, locked = false, wasLocked = false;
+addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true; if (e.key === " ") e.preventDefault(); }); addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
+addEventListener("mousemove", (e) => { if (locked && mode === "play") { look.yaw -= e.movementX * 0.0024; look.pitch = clamp(look.pitch + e.movementY * 0.0024, -0.45, 0.85); } });
+cv.addEventListener("mousedown", (e) => { if (e.button === 0 && !coarse) { firing = true; if (mode === "play" && !locked) cv.requestPointerLock?.(); } }); addEventListener("mouseup", () => { if (!coarse) firing = false; });
+document.addEventListener("pointerlockchange", () => { locked = document.pointerLockElement === cv; if (wasLocked && !locked && mode === "play") pause(); wasLocked = locked; });
+const touchEl = $("touch"); if (coarse) touchEl.style.display = "block";
+const stickEl = $("stick"), rel = (e) => { const r = wrap.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width }; };
+wrap.addEventListener("pointerdown", (e) => { if (e.pointerType !== "touch" || mode !== "play") return; if (e.target.closest(".btn")) return; const p = rel(e); if (p.x < p.w / 2 && stick.id === null) { stick.id = e.pointerId; stick.ox = p.x; stick.oy = p.y; stickEl.style.display = "block"; stickEl.style.left = p.x + "px"; stickEl.style.top = p.y + "px"; } else if (lookId === null) { lookId = e.pointerId; lastLook = p; } });
+wrap.addEventListener("pointermove", (e) => { if (e.pointerType !== "touch") return; const p = rel(e); if (e.pointerId === stick.id) { const dx = p.x - stick.ox, dy = p.y - stick.oy, l = Math.max(1, Math.hypot(dx, dy)), k = Math.min(l, 50) / 50; stick.x = (dx / l) * k; stick.y = (dy / l) * k; stickEl.firstElementChild.style.transform = `translate(${stick.x * 30}px,${stick.y * 30}px)`; } else if (e.pointerId === lookId) { look.yaw -= (p.x - lastLook.x) * 0.006; look.pitch = clamp(look.pitch + (p.y - lastLook.y) * 0.006, -0.45, 0.85); lastLook = p; } });
+const endTouch = (e) => { if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; stickEl.style.display = "none"; stickEl.firstElementChild.style.transform = ""; } if (e.pointerId === lookId) lookId = null; };
+wrap.addEventListener("pointerup", endTouch); wrap.addEventListener("pointercancel", endTouch);
+$("fire").addEventListener("pointerdown", (e) => { firing = true; e.stopPropagation(); }); $("fire").addEventListener("pointerup", () => (firing = false)); $("fire").addEventListener("pointercancel", () => (firing = false));
+$("dashbtn").addEventListener("pointerdown", (e) => { keys.shift = true; setTimeout(() => (keys.shift = false), 120); e.stopPropagation(); });
+$("fsbtn").onclick = () => { const on = wrap.classList.toggle("full"); $("fsbtn").textContent = on ? "창 모드" : "전체 화면"; try { on ? wrap.requestFullscreen?.() : document.fullscreenElement && document.exitFullscreen(); } catch {} resize(); };
+
+/* ---------- 게임 ---------- */
+function overlay(...kids) { ov.replaceChildren(...kids); ov.style.display = "flex"; } const hideOv = () => (ov.style.display = "none");
+const takeSeed = () => { const s = window.__seed; window.__seed = undefined; return s; };
+const pools = { bullets: [], ebullets: [], enemies: [] }, FX_N = 220; let hero, parts, pPos, pCol, pVel, pLife, pHead = 0, camPos = new THREE.Vector3();
+function initParticles() { pPos = new Float32Array(FX_N * 3).fill(-999); pCol = new Float32Array(FX_N * 3); pVel = new Float32Array(FX_N * 3); pLife = new Float32Array(FX_N); const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pPos, 3)); g.setAttribute("color", new THREE.BufferAttribute(pCol, 3)); parts = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.45, vertexColors: true, transparent: true })); parts.frustumCulled = false; scene.add(parts); }
+const burst = (x, y, z, hex, n = 10, sp = 7) => { const c = new THREE.Color(hex); for (let i = 0; i < n; i++) { const k = pHead++ % FX_N, a = R() * TAU, v = R() * sp; pPos.set([x, y, z], k * 3); pVel.set([Math.cos(a) * v, R() * sp, Math.sin(a) * v], k * 3); pCol.set([c.r, c.g, c.b], k * 3); pLife[k] = 0.5 + R() * 0.4; } };
+function updateParticles(dt) { for (let k = 0; k < FX_N; k++) { if (pLife[k] <= 0) { pPos[k * 3 + 1] = -999; continue; } pLife[k] -= dt; pVel[k * 3 + 1] -= 14 * dt; for (let a = 0; a < 3; a++) pPos[k * 3 + a] += pVel[k * 3 + a] * dt; } parts.geometry.attributes.position.needsUpdate = true; parts.geometry.attributes.color.needsUpdate = true; }
+
+async function init() {
+  game = await post("/strategy/games", { scenario_id: "rust-tps", seed: takeSeed() }); cfg = game.scenario; V = cfg.variants[game.state.variant]; seed = game.state.seed; R = mulberry(seed);
+  $("title").textContent = `🎯 ${cfg.title.split("—").pop().trim()} · ${V.label}`; $("blurb").textContent = `${cfg.premise} ${V.blurb}`;
+  buildWorld(); initParticles(); hero = heroModel(); scene.add(hero); resize(); Snd.music("ember"); mode = "ready";
+  for (const [k, m] of [["bullets", mats.bullet], ["ebullets", mats.ebullet]]) for (let i = 0; i < 70; i++) { const o = mesh(G.box, m, 0, -99, 0, 0.16, 0.16, 0.9); o.visible = false; o.userData = { on: false }; scene.add(o); pools[k].push(o); }
+  overlay(el("h2", {}, `🎯 ${V.label}`), el("p", {}, V.blurb), el("p", { class: "muted" }, `${cfg.waves}웨이브를 버텨라 · 웨이브 사이에 강화 카드를 고른다`), el("button", { class: "primary", onclick: () => { if (coarse) { wrap.classList.add("full"); $("fsbtn").textContent = "창 모드"; try { wrap.requestFullscreen?.(); } catch {} resize(); } begin(); } }, "출격 ▶"));
+}
+function begin() {
+  const p = V.player; for (const e of pools.enemies) scene.remove(e.obj); pools.enemies = []; for (const k of ["bullets", "ebullets"]) for (const b of pools[k]) { b.userData.on = false; b.visible = false; }
+  S = { w: 0, t: 0, score: 0, combo: 0, comboT: 0, spawnLeft: 0, spawnT: 0, bannerT: 0, boss: false, bossSpawned: false, kills: 0, p: { x: 0, z: 0, vx: 0, vz: 0, hp: p.hp, max: p.hp, speed: 7.5, fire: p.fire_ms / 1000, dmg: p.damage, shots: 1, pierce: 0, cd: 0, dashT: 0, dashCool: 0, dashCd: 1.4, inv: 0, dx: 0, dz: -1 } };
+  look.yaw = 0; look.pitch = 0.12; hideOv(); nextWave(); mode = "play"; Snd.sfx.alarm(); if (!coarse) { cv.requestPointerLock?.(); } hud();
+}
+function pause() { mode = "paused"; firing = false; overlay(el("h2", {}, "일시 정지"), el("button", { class: "primary", onclick: () => { hideOv(); mode = "play"; cv.requestPointerLock?.(); } }, "계속 ▶")); }
+const banner = (t) => { const b = $("banner"); b.textContent = t; b.style.opacity = 1; S.bannerT = 2; };
+function nextWave() { S.w++; S.boss = S.w === cfg.waves; S.spawnLeft = 6 + S.w * 3 + (S.boss ? 5 : 0); S.spawnT = 1.2; S.bossSpawned = false; banner(S.boss ? "최종 웨이브 — 보스 출현!" : `웨이브 ${S.w} / ${cfg.waves}`); }
+const pickKind = () => { const e = Object.entries(V.weights), tot = e.reduce((a, [, w]) => a + w, 0); let r = R() * tot; for (const [k, w] of e) { r -= w; if (r <= 0) return k; } return e[0][0]; };
+function spawn() {
+  const kind = S.boss && !S.bossSpawned ? "boss" : pickKind(); if (kind === "boss") S.bossSpawned = true; const T = KINDS[kind], p = S.p;
+  let x, z, tries = 0; do { const a = R() * TAU, d = 38 + R() * 20; x = clamp(p.x + Math.cos(a) * d, -HALF, HALF); z = clamp(p.z + Math.sin(a) * d, -HALF, HALF); } while (Math.hypot(x - p.x, z - p.z) < 28 && ++tries < 8);
+  const hp = Math.ceil(T.hp * (1 + 0.12 * S.w) * (kind === "boss" ? 1 + 0.2 * S.w : 1)), obj = T.make(); scene.add(obj);
+  pools.enemies.push({ kind, x, z, y: 0, hp, max: hp, r: T.r, sp: T.sp * (0.9 + R() * 0.2), dmg: T.dmg, shoot: 1.5 + R() * 1.5, touch: 0, pop: 0, obj, strafe: R() < 0.5 ? 1 : -1 });
+}
+function shoot(list, x, y, z, dx, dy, dz, sp, extra = {}) { const b = list.find((o) => !o.userData.on); if (!b) return; const u = b.userData; Object.assign(u, { on: true, vx: dx * sp, vy: dy * sp, vz: dz * sp, life: 2.2, hit: new Set(), pierce: 0, dmg: 1 }, extra); b.position.set(x, y, z); b.lookAt(x + dx, y + dy, z + dz); b.visible = true; }
+const dirFromLook = () => { const cp = Math.cos(look.pitch); return new THREE.Vector3(-Math.sin(look.yaw) * cp, -Math.sin(look.pitch), -Math.cos(look.yaw) * cp); };
+function playerShoot() {
+  const p = S.p, dir = dirFromLook(), ro = camera.position, gy = height(p.x, p.z), right = new THREE.Vector3(Math.cos(look.yaw), 0, -Math.sin(look.yaw)), mz = new THREE.Vector3(p.x, gy + 1.3, p.z).addScaledVector(right, 0.5).addScaledVector(dir, 1.1);
+  let best = 90; for (const e of pools.enemies) { const cy = e.y + (e.kind === "boss" ? 3.4 : e.kind === "walker" ? 1.9 : 0), t = (e.x - ro.x) * dir.x + (cy - ro.y) * dir.y + (e.z - ro.z) * dir.z; if (t < 3 || t > best) continue; const px = ro.x + dir.x * t - e.x, py = ro.y + dir.y * t - cy, pz = ro.z + dir.z * t - e.z; if (px * px + py * py + pz * pz < (e.r * 1.15) ** 2) best = t; }
+  const tg = ro.clone().addScaledVector(dir, best === 90 ? 60 : best), base = tg.sub(mz).normalize();
+  for (let i = 0; i < p.shots; i++) { const off = (i - (p.shots - 1) / 2) * 0.09, d = base.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), off); shoot(pools.bullets, mz.x, mz.y, mz.z, d.x, d.y, d.z, 75, { dmg: p.dmg, pierce: p.pierce }); }
+  p.cd = p.fire; Snd.sfx.shoot();
+}
+function hurt(n) { const p = S.p; if (p.inv > 0 || p.dashT > 0) return; p.hp -= n; p.inv = 1; S.combo = 0; Snd.sfx.hurt(); burst(p.x, height(p.x, p.z) + 1.2, p.z, "#ff5555", 14); $("hurt").style.opacity = 1; setTimeout(() => ($("hurt").style.opacity = 0), 250); if (p.hp <= 0) end(false); hud(); }
+function kill(e) {
+  const T = KINDS[e.kind]; S.combo++; S.comboT = 2.2; S.kills++; const mult = 1 + Math.min(4, Math.floor(S.combo / 5)); S.score += T.score * mult; burst(e.x, e.y + 1, e.z, e.kind === "gunner" ? "#ffb347" : "#ff6a2d", e.kind === "boss" ? 70 : 14, e.kind === "boss" ? 16 : 8); Snd.sfx.boom();
+  scene.remove(e.obj); pools.enemies.splice(pools.enemies.indexOf(e), 1); hud();
+}
+function pushOut(o, r) { for (const k of rocks) { const dx = o.x - k.x, dz = o.z - k.z, d = Math.hypot(dx, dz), m = k.r + r; if (d < m && d > 0.001) { o.x = k.x + (dx / d) * m; o.z = k.z + (dz / d) * m; } } o.x = clamp(o.x, -HALF, HALF); o.z = clamp(o.z, -HALF, HALF); }
+function update(dt) {
+  const p = S.p; S.t += dt; S.comboT -= dt; if (S.comboT <= 0) S.combo = 0; p.inv -= dt; p.cd -= dt; p.dashCool -= dt; if (S.bannerT > 0 && (S.bannerT -= dt) <= 0) $("banner").style.opacity = 0;
+  let mx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), mz = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0); if (stick.id !== null) { mx = stick.x; mz = stick.y; }
+  const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
+  const fx = -Math.sin(look.yaw), fz = -Math.cos(look.yaw), rx = Math.cos(look.yaw), rz = -Math.sin(look.yaw); let vx = rx * mx - fx * mz, vz = rz * mx - fz * mz;
+  if ((keys[" "] || keys.shift) && p.dashCool <= 0 && p.dashT <= 0) { p.dashT = 0.22; p.dashCool = p.dashCd; p.dx = ml > 0.1 ? vx / Math.hypot(vx, vz) : fx; p.dz = ml > 0.1 ? vz / Math.hypot(vx, vz) : fz; Snd.sfx.dash(); }
+  if (p.dashT > 0) { p.dashT -= dt; vx = p.dx * 20; vz = p.dz * 20; } else { vx *= p.speed; vz *= p.speed; }
+  p.x += vx * dt; p.z += vz * dt; pushOut(p, 0.6); const gy = height(p.x, p.z);
+  hero.position.set(p.x, gy, p.z); hero.rotation.y = look.yaw; hero.visible = !(p.inv > 0 && Math.floor(S.t * 14) % 2);
+  if (firing && p.cd <= 0) playerShoot();
+  // 웨이브 진행
+  if (S.spawnLeft > 0) { S.spawnT -= dt; if (S.spawnT <= 0 && pools.enemies.length < 22) { spawn(); S.spawnLeft--; S.spawnT = Math.max(0.35, 1.1 - S.w * 0.08); } }
+  else if (!pools.enemies.length && mode === "play") return waveClear();
+  // 적
+  for (const e of pools.enemies.slice()) {
+    const T = KINDS[e.kind], dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d; let mvx = 0, mvz = 0;
+    if (e.kind === "gunner") { const want = d > 20 ? 1 : d < 13 ? -1 : 0; mvx = ux * want + -uz * e.strafe * 0.6; mvz = uz * want + ux * e.strafe * 0.6; e.shoot -= dt; if (e.shoot <= 0 && d < 45) { e.shoot = 2 + R(); shoot(pools.ebullets, e.x, e.y + 1, e.z, ux, (gy + 1.1 - (e.y + 1)) / d, uz, 16); } }
+    else if (e.kind === "boss") { mvx = ux; mvz = uz; e.shoot -= dt; if (e.shoot <= 0) { e.shoot = 3.2; for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU + S.t; shoot(pools.ebullets, e.x, 3, e.z, Math.cos(a), 0, Math.sin(a), 11); } Snd.sfx.alarm(); } }
+    else if (d > e.r + 1.4) { mvx = ux; mvz = uz; } else { mvx = -uz * e.strafe * 0.5; mvz = ux * e.strafe * 0.5; }
+    for (const o of pools.enemies) if (o !== e) { const ox = e.x - o.x, oz = e.z - o.z, od = Math.hypot(ox, oz), m = (e.r + o.r) * 0.9; if (od < m && od > 0.01) { mvx += (ox / od) * 1.2; mvz += (oz / od) * 1.2; } }
+    e.x += mvx * e.sp * dt; e.z += mvz * e.sp * dt; pushOut(e, e.r * 0.8); e.y = height(e.x, e.z) + T.hover + (T.hover ? Math.sin(S.t * 3 + e.sp) * 0.25 : 0);
+    e.obj.position.set(e.x, e.y, e.z); e.obj.rotation.y = Math.atan2(-ux, -uz) + Math.PI * 0; e.pop = Math.max(0, e.pop - dt * 5); e.obj.scale.setScalar(1 + e.pop * 0.25); if (e.obj.userData.ring) e.obj.userData.ring.rotation.z += dt * 2;
+    e.touch -= dt; if (d < e.r + 0.8 && e.touch <= 0) { e.touch = 0.8; hurt(e.dmg); }
+  }
+  // 총알
+  for (const b of pools.bullets) { const u = b.userData; if (!u.on) continue; u.life -= dt; const bp = b.position, steps = Math.max(1, Math.ceil((75 * dt) / 0.6)); let dead = u.life <= 0;
+    for (let s = 0; s < steps && !dead; s++) { bp.x += (u.vx * dt) / steps; bp.y += (u.vy * dt) / steps; bp.z += (u.vz * dt) / steps;
+      if (bp.y < height(bp.x, bp.z) || rocks.some((k) => bp.y < k.top && Math.hypot(bp.x - k.x, bp.z - k.z) < k.r)) { dead = true; break; }
+      for (const e of pools.enemies) { if (u.hit.has(e)) continue; const cy = e.y + (e.kind === "boss" ? 3.4 : e.kind === "walker" ? 1.9 : 0); if (Math.hypot(bp.x - e.x, bp.y - cy, bp.z - e.z) < e.r * 1.1) { u.hit.add(e); e.hp -= u.dmg; e.pop = 1; Snd.sfx.hit(); burst(bp.x, bp.y, bp.z, "#ffe9a8", 3, 4); if (e.hp <= 0) kill(e); if (u.pierce-- <= 0) { dead = true; break; } } } }
+    if (dead) { u.on = false; b.visible = false; } }
+  for (const b of pools.ebullets) { const u = b.userData; if (!u.on) continue; u.life -= dt; b.position.x += u.vx * dt; b.position.y += u.vy * dt; b.position.z += u.vz * dt; const bp = b.position;
+    if (u.life <= 0 || bp.y < height(bp.x, bp.z) || rocks.some((k) => bp.y < k.top && Math.hypot(bp.x - k.x, bp.z - k.z) < k.r)) { u.on = false; b.visible = false; continue; }
+    if (Math.hypot(bp.x - p.x, bp.z - p.z) < 0.8 && bp.y > gy && bp.y < gy + 2) { u.on = false; b.visible = false; hurt(1); } }
+  updateParticles(dt); hud();
+}
+function hud() {
+  if (!S) return; const p = S.p; $("stats").innerHTML = `웨이브 ${S.w}/${cfg.waves}<br>점수 ${S.score}${S.combo >= 3 ? `<br><span style="color:#ffd24a">연속 처치 ${S.combo}</span>` : ""}`;
+  $("hearts").textContent = "❤️".repeat(Math.max(0, p.hp)) + "🖤".repeat(Math.max(0, p.max - p.hp)); $("dash").firstChild.style.width = `${p.dashCool <= 0 ? 100 : 100 * (1 - p.dashCool / p.dashCd)}%`;
+  const boss = pools.enemies.find((e) => e.kind === "boss"); $("boss").style.display = boss ? "block" : "none"; if (boss) $("boss").firstChild.style.width = `${(100 * boss.hp) / boss.max}%`;
+}
+function waveClear() {
+  if (S.w >= cfg.waves) return end(true); mode = "cards"; firing = false; document.exitPointerLock?.(); S.p.hp = Math.min(S.p.max, S.p.hp + 1); hud();
+  const opts = UPG.filter((u) => !u.ok || u.ok(S.p)).sort(() => R() - 0.5).slice(0, 3);
+  overlay(el("h2", {}, `웨이브 ${S.w} 돌파!`), el("p", { class: "muted" }, "강화 카드를 하나 고른다"), el("div", { class: "cards" }, opts.map((u) => el("button", { onclick: () => { u.f(S.p); Snd.sfx.pop(); hideOv(); nextWave(); mode = "play"; if (!coarse) cv.requestPointerLock?.(); } }, el("b", {}, u.n), u.d))));
+}
+async function end(won) {
+  if (mode === "over") return; mode = "over"; firing = false; document.exitPointerLock?.(); won ? Snd.sfx.win() : Snd.sfx.lose(); $("boss").style.display = "none";
+  const score = S.score + (won ? 500 + S.p.hp * 100 : 0); let note = ""; try { await post(`/strategy/games/${game.id}/report`, { score, outcome: won ? "won" : "lost", detail: `웨이브 ${S.w}, 처치 ${S.kills}` }); } catch (e) { note = "(기록 저장에 실패했다)"; }
+  overlay(el("h2", {}, won ? "🏆 회수선 도착!" : "💀 쓰러졌다"), el("p", {}, `웨이브 ${S.w}/${cfg.waves} · 처치 ${S.kills} · 점수 ${score} ${note}`), el("div", { class: "row" }, el("button", { class: "primary", onclick: () => location.replace(`/strategy/tps?seed=${Math.floor(Math.random() * 2e9) + 1}`) }, "새 전장으로 ▶"), el("a", { href: "/" }, "← 은하 지도")));
+}
+
+/* ---------- 카메라 / 루프 (프레임이 느리면 해상도를 자동으로 낮춘다) ---------- */
+function followCamera() {
+  const p = S ? S.p : { x: 0, z: 0 }, gy = height(p.x, p.z), dir = dirFromLook(), pivot = new THREE.Vector3(p.x, gy + 1.7, p.z).add(new THREE.Vector3(Math.cos(look.yaw), 0, -Math.sin(look.yaw)).multiplyScalar(0.9));
+  camPos.copy(pivot).addScaledVector(dir, -4.4); camPos.y = Math.max(camPos.y, height(camPos.x, camPos.z) + 0.7); camera.position.lerp(camPos, 0.5); camera.lookAt(pivot.x + dir.x * 20, pivot.y + dir.y * 20, pivot.z + dir.z * 20);
+}
+let last = 0, accT = 0, accN = 0;
+function loop(t) {
+  const raw = (t - last) / 1000 || 0.016, dt = Math.min(0.05, raw); last = t;
+  if (mode === "play") update(dt); else if (S && mode !== "ready") updateParticles(dt);
+  if (hero) { if (mode === "ready") { look.yaw += dt * 0.15; hero.position.set(0, height(0, 0), 0); hero.rotation.y = look.yaw; } followCamera(); renderer.render(scene, camera); }
+  accT += raw; accN++; if (accT > 1.5) { const avg = accT / accN; perf.fps = Math.round(1 / avg); perf.ms = +(avg * 1000).toFixed(1); if (avg > 0.03 && perf.pr > 0.6) { perf.pr = Math.max(0.6, perf.pr - 0.15); resize(); } else if (avg < 0.02 && perf.pr < maxPr) { perf.pr = Math.min(maxPr, perf.pr + 0.1); resize(); } accT = accN = 0; }
+  perf.tris = renderer.info.render.triangles; perf.calls = renderer.info.render.calls; if (debug) { $("perf").style.display = "block"; $("perf").textContent = `${perf.fps}fps ${perf.ms}ms · 삼각형 ${perf.tris} · 드로우콜 ${perf.calls} · 해상도 x${perf.pr.toFixed(2)}`; }
+  requestAnimationFrame(loop);
+}
+window.__tps = { perf, get state() { return S; }, get mode() { return mode; }, enemies: () => pools.enemies, bullets: () => pools.bullets.filter((b) => b.userData.on).map((b) => [b.position.x, b.position.y, b.position.z]), cam: () => camera.position.toArray(), begin, look, keys, setFiring: (v) => (firing = v) };
+requestAnimationFrame(loop); init().catch((e) => overlay(el("p", { class: "err" }, "불러오지 못했다: " + e.message)));
+</script></body></html>

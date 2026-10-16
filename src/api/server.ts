@@ -44,7 +44,7 @@ const fxScript = readFileSync(new URL("./fx.js", import.meta.url), "utf8");
 const themeScript = readFileSync(new URL("./theme.js", import.meta.url), "utf8");
 const planetCatalog: PlanetDef[] = JSON.parse(readFileSync(new URL("../../planets/planets.json", import.meta.url), "utf8"));
 
-interface PlanetDef { id: string; name: string; mode: "rpg" | "colony" | "arena" | "expedition"; scenario_id: string; [k: string]: unknown }
+interface PlanetDef { id: string; name: string; mode: "rpg" | "colony" | "arena" | "expedition" | "tps"; scenario_id: string; [k: string]: unknown }
 
 const send = (res: ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8" });

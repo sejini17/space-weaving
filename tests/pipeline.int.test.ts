@@ -371,7 +371,7 @@ test("은하 지도: 행성마다 방식이 정해지고 시드로 같은 행성
   try {
     const planets = (await (await fetch(`${base}/planets`)).json()) as any[];
     assert.ok(planets.length >= 6);
-    assert.ok(planets.some((p) => p.mode === "rpg") && planets.some((p) => p.mode === "arena") && planets.some((p) => p.mode === "expedition") && planets.some((p) => p.mode === "colony"));
+    assert.ok(planets.some((p) => p.mode === "rpg") && planets.some((p) => p.mode === "arena") && planets.some((p) => p.mode === "expedition") && planets.some((p) => p.mode === "tps") && planets.some((p) => p.mode === "colony"));
     for (const p of planets) {
       assert.equal(p.available, true, `${p.id} 사용 불가`);
       assert.ok(p.variants >= 3, `${p.id} 변형이 3개 미만`);
@@ -401,6 +401,15 @@ test("은하 지도: 행성마다 방식이 정해지고 시드로 같은 행성
     const sess = await fetch(`${base}/scenarios/${e1.scenario_id}/sessions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ players: ["p1"] }) });
     assert.equal(sess.status, 201);
     assert.equal((await enter("ember")).status, 404);
+    // TPS 행성: 3D 클라이언트와 three.js는 서버가 내려주고, 시드가 변형(지형)을 고른다
+    const tps = await fetch(`${base}/strategy/tps`);
+    assert.equal(tps.status, 200);
+    assert.match(await tps.text(), /\/strategy\/three\.js/);
+    assert.match(await (await fetch(`${base}/strategy/three.js`)).text(), /WebGLRenderer/);
+    const g = await fetch(`${base}/strategy/games`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scenario_id: "rust-tps", seed: 7 }) });
+    assert.equal(g.status, 201);
+    const gj = (await g.json()) as any;
+    assert.equal(gj.scenario.variants[gj.state.variant].label, gj.variant.label);
   } finally {
     server.close();
   }
